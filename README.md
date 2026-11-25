@@ -7,14 +7,16 @@ use is a primary requirement.
 
 ## Initial hardware
 
-The first implementation will reuse the existing **Arduino Pro Micro + HC-06**
-hardware:
+The first implementation will reuse the existing **ATmega32U4 Arduino board +
+HC-06** hardware. USB currently identifies the board as an Arduino Leonardo
+(VID/PID `2341:8036`); the physical board has no readable model marking, so the
+Leonardo build profile is provisional.
 
 ```text
 Rust desktop controller
         │ Bluetooth Classic SPP (serial)
         ▼
-     HC-06 ─ UART ─ Arduino Pro Micro ─ USB HID ─ Target PC
+     HC-06 ─ UART ─ Arduino Leonardo ─ USB HID ─ Target PC
 ```
 
 The HC-06 link is Bluetooth Classic SPP, not BLE. The Pro Micro is the USB HID

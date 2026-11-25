@@ -7,6 +7,9 @@ The first transport is a Bluetooth Classic SPP serial byte stream between the
 desktop controller and HC-06. Protocol messages must therefore provide their
 own boundaries; serial read and write calls do not preserve message boundaries.
 
+The current firmware's `PING`/`PONG` line exchange is a temporary hardware
+smoke test only. It does not settle the production framing or command format.
+
 ## Logical operations
 
 The protocol needs to represent:
@@ -47,6 +50,6 @@ These are semantic operations, not wire-level command names.
 - Exact HID usage representation and atomicity rules for key combinations.
 - Whether a checksum is useful in addition to the serial/Bluetooth link checks.
 
-Choose the simplest format that fits the Pro Micro's memory and is easy to test
+Choose the simplest format that fits the ATmega32U4's memory and is easy to test
 on both host operating systems. Do not implement from this draft until the
 hardware spike confirms the real baud rate and connection behavior.

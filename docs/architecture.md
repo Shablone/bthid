@@ -15,8 +15,10 @@ still need validation.
 
 ## Accepted decisions
 
-1. **Hardware:** start with the existing Arduino Pro Micro and HC-06. Do not
-   require buying an ESP32-S3 for the initial project.
+1. **Hardware:** start with the existing ATmega32U4 Arduino board and HC-06.
+   USB currently identifies it as an Arduino Leonardo; use that PlatformIO
+   profile provisionally. Do not require buying an ESP32-S3 for the initial
+   project.
 2. **Wireless transport:** use Bluetooth Classic SPP through a serial
    connection. This is not BLE, but still works without using a Wi-Fi network.
 3. **Host application:** build a native Rust application for Windows and Linux.
@@ -43,7 +45,7 @@ still need validation.
 └──────────────────┬──────────────────┘
                    │ RFCOMM byte stream
 ┌──────────────────▼──────────────────┐
-│ HC-06 ─ UART ─ Pro Micro firmware   │
+│ HC-06 ─ UART ─ ATmega32U4 firmware  │
 │ framing, validation, layout, HID     │
 └──────────────────┬──────────────────┘
                    │ USB HID
@@ -73,8 +75,8 @@ Windows-and-Linux connection spike.
 The controller sends text together with an explicit target layout identifier
 (initial profiles: `de-DE` and `en-US`). The proposed single source of truth for
 character-to-HID mapping is the firmware, so future controller frontends do not
-need separate layout tables. This proposal must be checked against the Pro
-Micro's memory and the supported character set before implementation.
+need separate layout tables. This proposal must be checked against the
+ATmega32U4's memory and the supported character set before implementation.
 
 The target layout cannot be detected from the BIOS. Selecting the wrong profile
 can produce incorrect symbols even though the USB HID reports are valid. Define
@@ -106,7 +108,7 @@ pairing credentials in source code.
 
 ## Delivery order
 
-1. Confirm the Pro Micro/HC-06 hardware and prove serial connection on Windows
+1. Confirm the ATmega32U4/HC-06 wiring and prove serial connection on Windows
    and Linux.
 2. Prove a minimal firmware path: receive a bounded command and emit/release USB
    keyboard reports.
@@ -120,8 +122,8 @@ These are implementation stages, not cuts to the required feature set.
 
 ## Open decisions and validation gates
 
-- Exact Pro Micro variant, clock/voltage, HC-06 variant, wiring, and configured
-  baud rate.
+- Exact ATmega32U4 board variant, clock/voltage, HC-06 variant, wiring, and
+  configured baud rate.
 - Linux pairing/RFCOMM workflow and the Rust API/library to use on both OSes.
 - Source and behavior of the legacy `Keyboard_DE.h` dependency.
 - Supported character set, layout tables, text chunk size, and serial throughput.

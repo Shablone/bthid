@@ -1,12 +1,13 @@
 # Project state
 
 **Last updated:** 2026-11-25
-**Phase:** Architecture and hardware validation
-**Implementation:** None yet
+**Phase:** Firmware smoke-test build
+**Implementation:** Safe HC-06 PING/PONG smoke test; not flashed
 
 ## Confirmed with the user
 
-- Reuse the existing Arduino Pro Micro + HC-06 instead of buying an ESP32-S3.
+- Reuse the existing ATmega32U4 Arduino board + HC-06 instead of buying an
+  ESP32-S3.
 - The wireless link is Bluetooth Classic SPP, not BLE. That is acceptable.
 - Keep Wi-Fi out of the initial design.
 - Build a native Rust controller for Windows and Linux.
@@ -23,26 +24,41 @@
 See [architecture.md](docs/architecture.md) for accepted decisions and
 [protocol.md](docs/protocol.md) for the draft device contract.
 
-The selected firmware hardware is an 8-bit Pro Micro, not an ESP32. `bthid` is
-the new standalone project and Git repository.
+The connected board reports USB VID/PID `2341:8036` and the product name
+`Arduino Leonardo`; the physical board marking is unreadable. Use PlatformIO's
+Leonardo profile provisionally. `/dev/ttyACM0` is available to the current user.
+The old sketch uses HC-06 baud `9600` and software-serial pins RX=15/TX=16;
+the user believes the existing wiring matches, but will verify it later.
+
+The Bluetooth connection test is intentionally deferred until the workspace is
+continued on the user's laptop. Do not overwrite the currently installed board
+firmware as part of this smoke-test build.
+
+The PlatformIO Leonardo build succeeds with the official Arduino Keyboard and
+Mouse libraries. Build usage: run `pio run` from `firmware/`. The build reports
+385 bytes of RAM and 7,502 bytes of flash used. The smoke-test firmware has not
+been uploaded or exercised on hardware.
 
 ## Next actions
 
-1. Record the exact Pro Micro and HC-06 board/module markings, voltage/clock,
-   wiring, and baud rate before relying on assumptions.
-2. Verify pairing and a serial data round-trip on both Windows and Linux.
-3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish what
+1. Decide whether to replace the currently installed firmware with the
+   non-typing smoke-test firmware; confirm the target board and port before
+   uploading.
+2. Verify `PING`/`PONG` and the Bluetooth link on the laptop.
+3. Verify pairing and a serial data round-trip on Windows and Linux.
+4. Locate/identify the legacy `Keyboard_DE.h` dependency and establish what
    German/US mappings it actually implements.
-4. Build a minimal USB-HID/serial proof before settling protocol framing or
-   choosing the Rust Bluetooth/serial libraries.
+5. After the hardware spike, settle protocol framing and choose the Rust
+   Bluetooth/serial libraries.
 
 ## Risks / unresolved
 
+- Firmware has not yet been flashed or tested on hardware.
 - Linux RFCOMM connection and permissions are not yet tested.
 - The checked workspace does not contain `Keyboard_DE.h`; its source and
   behavior are unknown.
-- Current link throughput, HC-06 configuration, board voltage, and exact
-  Pro Micro variant are unverified.
+- Current link throughput, HC-06 configuration, board voltage, exact
+  ATmega32U4 board variant, and RX/TX wiring are unverified.
 - Protocol encoding, GUI toolkit, and application packaging are open.
 
 ## Context maintenance rules
