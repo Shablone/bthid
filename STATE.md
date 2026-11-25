@@ -1,8 +1,8 @@
 # Project state
 
 **Last updated:** 2026-11-25
-**Phase:** Firmware smoke-test build
-**Implementation:** Safe HC-06 PING/PONG smoke test; not flashed
+**Phase:** HC-06 smoke test ready for laptop verification
+**Implementation:** Safe HC-06 PING/PONG smoke test flashed; Bluetooth exchange untested
 
 ## Confirmed with the user
 
@@ -30,30 +30,29 @@ Leonardo profile provisionally. `/dev/ttyACM0` is available to the current user.
 The old sketch uses HC-06 baud `9600` and software-serial pins RX=15/TX=16;
 the user believes the existing wiring matches, but will verify it later.
 
-The Bluetooth connection test is intentionally deferred until the workspace is
-continued on the user's laptop. Do not overwrite the currently installed board
-firmware as part of this smoke-test build.
+The smoke-test firmware was uploaded to `/dev/ttyACM0` after user approval.
+`avrdude` wrote and verified the image, and the board re-enumerated as an
+Arduino Leonardo. The previous firmware on the board was replaced; legacy
+project source files were not changed.
 
 The PlatformIO Leonardo build succeeds with the official Arduino Keyboard and
 Mouse libraries. Build usage: run `pio run` from `firmware/`. The build reports
-385 bytes of RAM and 7,502 bytes of flash used. The smoke-test firmware has not
-been uploaded or exercised on hardware.
+385 bytes of RAM and 7,502 bytes of flash used. The sketch initializes USB HID
+but emits no key or mouse reports. It has not yet received `PING` from the HC-06.
 
 ## Next actions
 
-1. Decide whether to replace the currently installed firmware with the
-   non-typing smoke-test firmware; confirm the target board and port before
-   uploading.
-2. Verify `PING`/`PONG` and the Bluetooth link on the laptop.
-3. Verify pairing and a serial data round-trip on Windows and Linux.
-4. Locate/identify the legacy `Keyboard_DE.h` dependency and establish what
+1. On the laptop, pair/connect to the HC-06 and verify the `PING`/`PONG`
+    round-trip using the existing RX=15/TX=16 wiring.
+2. Verify pairing and a serial data round-trip on Windows and Linux.
+3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish what
    German/US mappings it actually implements.
-5. After the hardware spike, settle protocol framing and choose the Rust
+4. After the hardware spike, settle protocol framing and choose the Rust
    Bluetooth/serial libraries.
 
 ## Risks / unresolved
 
-- Firmware has not yet been flashed or tested on hardware.
+- `PING`/`PONG` and the HC-06 UART wiring have not yet been tested on hardware.
 - Linux RFCOMM connection and permissions are not yet tested.
 - The checked workspace does not contain `Keyboard_DE.h`; its source and
   behavior are unknown.
