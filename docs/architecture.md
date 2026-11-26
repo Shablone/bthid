@@ -65,7 +65,9 @@ a generic BLE library can talk to this Classic SPP module.
 
 Keep the OS-specific connection implementation behind a small transport
 interface. The Linux transport has been validated with a direct RFCOMM socket;
-Windows pairing and COM-port behavior still need a hardware test.
+the user confirms the legacy Windows application works over its serial port.
+Testing the new Rust Windows COM-port implementation is deferred; it is not a
+blocker for the current development phase.
 
 The Linux hardware spike on 2026-11-26 identified the user's nearby serial
 module as `JDY-30` (user-confirmed HC-06 replacement). SDP reports the Serial
@@ -88,9 +90,9 @@ sensitive text or enable input beyond diagnostics until the module's link
 security and an application-level authorization strategy are understood.
 
 For the first host-side diagnostic, use a direct RFCOMM socket on Linux
-(`bluer`) and a paired serial COM port on Windows (`serialport`). This is only a
-provisional transport choice: Windows COM behavior and security still require
-hardware validation.
+(`bluer`) and a serial COM port on Windows (`serialport`). The existing Windows
+application is known to work; testing the new Rust COM-port path is deferred.
+The transport choice remains provisional until that path is needed.
 
 ### Text and keyboard layouts
 
@@ -99,6 +101,17 @@ The controller sends text together with an explicit target layout identifier
 character-to-HID mapping is the firmware, so future controller frontends do not
 need separate layout tables. This proposal must be checked against the
 ATmega32U4's memory and the supported character set before implementation.
+
+The old sketch includes `Keyboard_DE.h`, but that file is not present in the
+checked legacy projects. The linked upstream Arduino
+[`Keyboard_de_DE.h`](https://github.com/arduino-libraries/Keyboard/blob/master/src/Keyboard_de_DE.h)
+is a likely relative: it defines special German key constants such as umlaut
+and sharp-s keys. Character mapping lives separately in
+[`KeyboardLayout_de_DE.cpp`](https://github.com/arduino-libraries/Keyboard/blob/master/src/KeyboardLayout_de_DE.cpp);
+`Keyboard.begin()` defaults to the US table unless the German table is passed
+explicitly. The old sketch calls `Keyboard.begin()` with no argument, so that
+API would select US by default. Confirm the exact old header before attributing
+its behavior to the upstream file.
 
 The target layout cannot be detected from the BIOS. Selecting the wrong profile
 can produce incorrect symbols even though the USB HID reports are valid. Define
@@ -127,13 +140,17 @@ mechanism forward as security: it is not a substitute for a reviewed protocol.
 The Linux RFCOMM smoke test connected without an explicit pairing step; this
 does not prove whether the module encrypts or authenticates the link. Verify the
 module's configuration and document the actual protection and limitations
-before enabling real input. Never expose secrets or fixed pairing credentials
-in source code.
+before enabling real input. This is a personal development tool, not a product;
+avoid adding custom cryptography solely to imply product-grade security on the
+small ATmega32U4. Prefer module/OS-provided pairing and authorization if
+available. If the SPP link must remain open, make that limitation explicit and
+let the user decide whether that is acceptable for the intended environment.
+Never expose secrets or fixed pairing credentials in source code.
 
 ## Delivery order
 
-1. Verify the JDY-30/ATmega32U4 wiring and Windows serial connection; Linux SPP
-   connectivity is already proven.
+1. Keep the current Linux SPP proof and existing Windows app behavior as the
+   transport baseline; defer testing the new Rust Windows path.
 2. Prove a minimal firmware path: receive a bounded command and emit/release USB
    keyboard reports.
 3. Add text transfer, chunking, and manually selected DE/US mapping.
@@ -146,9 +163,10 @@ These are implementation stages, not cuts to the required feature set.
 
 ## Open decisions and validation gates
 
-- Exact ATmega32U4 board variant, clock/voltage, Bluetooth module variant, wiring, and
-  configured baud rate.
-- Linux pairing/RFCOMM workflow and the Rust API/library to use on both OSes.
+- Exact ATmega32U4 board variant, clock/voltage, Bluetooth module variant,
+  wiring, and configured baud rate.
+- Module/OS pairing and authorization behavior; new Rust Windows serial path is
+  intentionally not hardware-tested yet.
 - Source and behavior of the legacy `Keyboard_DE.h` dependency.
 - Supported character set, layout tables, text chunk size, and serial throughput.
 - Protocol framing, encoding, version negotiation, and response format.

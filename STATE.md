@@ -12,6 +12,8 @@
   replacement.
 - Use Bluetooth Classic SPP, not BLE; Wi-Fi is not part of the initial design.
 - Build a native Rust controller for Windows and Linux.
+- The legacy Windows application is confirmed by the user to work; defer
+  hardware testing of the new Rust Windows path for now.
 - Required features: clipboard/text, manually selected German/US target layout,
   special keys, key combinations, and mouse input.
 - BIOS/UEFI input is a primary use case; the target receives USB HID.
@@ -62,24 +64,27 @@ probe passed against the connected board and reported the initial `ERR` line
 before succeeding on `PONG`. It has no keyboard or mouse commands. Unit tests
 passed, and the Windows target cross-compiles successfully.
 
-Run unit tests with `cargo test` from `host-probe/`. Windows hardware behavior
-has not yet been verified.
+Run unit tests with `cargo test` from `host-probe/`. The Windows target
+cross-compiles successfully; hardware testing of that path is intentionally
+deferred because the existing Windows application is known to work.
 
 ## Next actions
 
-1. Verify Windows pairing/COM behavior using the Rust host probe.
-2. Capture/identify the module's connection-time UART status line and account
+1. Capture/identify the module's connection-time UART status line and account
    for it in framing.
-3. Determine the module's authentication/encryption behavior before enabling
+2. Determine the module's authentication/authorization behavior before enabling
    real input.
-4. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
+3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
-5. Use the host probe to decide the production Rust transport abstraction.
+4. Use the host probe to decide the production Rust transport abstraction.
+5. Test the Rust Windows COM path later, if/when useful.
 
 ## Open risks and decisions
 
-- Windows pairing/COM behavior and Bluetooth permissions are not tested.
-- Link authentication/encryption is not verified.
+- The new Rust Windows COM path is not hardware-tested; this is intentionally
+  deferred.
+- Link authentication/authorization is not verified; custom application
+  cryptography is not currently planned.
 - Module connection-time bytes are not captured.
 - Immediate reconnect may need a short retry delay.
 - Linux RFCOMM channel discovery/selection, protocol framing, GUI toolkit, and
