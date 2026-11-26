@@ -4,7 +4,7 @@
 choose byte framing, a serialization format, or a Rust library.
 
 The first transport is a Bluetooth Classic SPP serial byte stream between the
-desktop controller and HC-06. Protocol messages must therefore provide their
+desktop controller and JDY-30 module. Protocol messages must therefore provide
 own boundaries; serial read and write calls do not preserve message boundaries.
 
 The current firmware's `PING`/`PONG` line exchange is a temporary hardware

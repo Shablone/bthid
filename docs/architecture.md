@@ -15,14 +15,13 @@ still need validation.
 
 ## Accepted decisions
 
-1. **Hardware:** start with the existing ATmega32U4 Arduino board and HC-06.
-   USB currently identifies it as an Arduino Leonardo; use that PlatformIO
-   profile provisionally. Do not require buying an ESP32-S3 for the initial
-   project.
+1. **Hardware:** start with the existing Arduino Leonardo/ATmega32U4 and
+   JDY-30 serial module (user-confirmed HC-06-compatible replacement). Do not
+   require buying an ESP32-S3 for the initial project.
 2. **Wireless transport:** use Bluetooth Classic SPP through a serial
    connection. This is not BLE, but still works without using a Wi-Fi network.
 3. **Host application:** build a native Rust application for Windows and Linux.
-4. **Target interface:** the Pro Micro presents USB HID; the target PC needs no
+4. **Target interface:** the Leonardo presents USB HID; the target PC needs no
    companion software.
 5. **Scope:** text/clipboard, German and US target layouts, special keys,
    combinations, and mouse input are all required, delivered incrementally.
@@ -45,7 +44,7 @@ still need validation.
 └──────────────────┬──────────────────┘
                    │ RFCOMM byte stream
 ┌──────────────────▼──────────────────┐
-│ HC-06 ─ UART ─ ATmega32U4 firmware  │
+│ JDY-30 ─ UART ─ ATmega32U4 firmware │
 │ framing, validation, layout, HID     │
 └──────────────────┬──────────────────┘
                    │ USB HID
@@ -61,14 +60,37 @@ on a particular desktop UI toolkit.
 ### Bluetooth connection
 
 The old Windows application uses a serial port, which is consistent with SPP.
-Windows and Linux connection setup are separate validation gates: in particular,
-verify whether Linux can pair/connect and expose the HC-06 as an RFCOMM serial
-device without requiring a confusing manual workflow. Do not assume a generic
-BLE library can talk to the HC-06.
+Windows and Linux connection setup are separate validation gates. Do not assume
+a generic BLE library can talk to this Classic SPP module.
 
 Keep the OS-specific connection implementation behind a small transport
-interface. Choose the Rust Bluetooth/serial libraries only after a short
-Windows-and-Linux connection spike.
+interface. The Linux transport has been validated with a direct RFCOMM socket;
+Windows pairing and COM-port behavior still need a hardware test.
+
+The Linux hardware spike on 2026-11-26 identified the user's nearby serial
+module as `JDY-30` (user-confirmed HC-06 replacement). SDP reports the Serial
+Port Profile on RFCOMM channel 1. A direct Linux RFCOMM socket connected and
+completed the firmware's `PING`/`PONG` exchange without creating a `/dev/rfcomm`
+device or explicitly pairing first. The `rfcomm` command itself could not create
+a TTY with normal user permissions, so prefer a direct socket transport over a
+root-managed RFCOMM device on Linux.
+
+The first bytes received after a fresh connection were `ERR`, followed by
+`PONG` after `PING`. This indicates unsolicited module/UART data is reaching
+the current line-oriented smoke-test firmware; its exact content is not yet
+logged. The host protocol must tolerate or explicitly identify connection-time
+status data. An immediate reconnect once failed with `Device or resource busy`;
+reconnecting after a three-second pause succeeded.
+
+The successful test did not explicitly pair the module. This does not establish
+whether the connection was encrypted or otherwise authenticated. Do not send
+sensitive text or enable input beyond diagnostics until the module's link
+security and an application-level authorization strategy are understood.
+
+For the first host-side diagnostic, use a direct RFCOMM socket on Linux
+(`bluer`) and a paired serial COM port on Windows (`serialport`). This is only a
+provisional transport choice: Windows COM behavior and security still require
+hardware validation.
 
 ### Text and keyboard layouts
 
@@ -102,14 +124,16 @@ be reported rather than silently substituted or typed incorrectly.
 
 The old project contains a custom encryption mechanism. Do not carry that
 mechanism forward as security: it is not a substitute for a reviewed protocol.
-First verify the HC-06 model and pairing configuration, then document the actual
-protection and limitations of the chosen link. Never expose secrets or fixed
-pairing credentials in source code.
+The Linux RFCOMM smoke test connected without an explicit pairing step; this
+does not prove whether the module encrypts or authenticates the link. Verify the
+module's configuration and document the actual protection and limitations
+before enabling real input. Never expose secrets or fixed pairing credentials
+in source code.
 
 ## Delivery order
 
-1. Confirm the ATmega32U4/HC-06 wiring and prove serial connection on Windows
-   and Linux.
+1. Verify the JDY-30/ATmega32U4 wiring and Windows serial connection; Linux SPP
+   connectivity is already proven.
 2. Prove a minimal firmware path: receive a bounded command and emit/release USB
    keyboard reports.
 3. Add text transfer, chunking, and manually selected DE/US mapping.
@@ -122,7 +146,7 @@ These are implementation stages, not cuts to the required feature set.
 
 ## Open decisions and validation gates
 
-- Exact ATmega32U4 board variant, clock/voltage, HC-06 variant, wiring, and
+- Exact ATmega32U4 board variant, clock/voltage, Bluetooth module variant, wiring, and
   configured baud rate.
 - Linux pairing/RFCOMM workflow and the Rust API/library to use on both OSes.
 - Source and behavior of the legacy `Keyboard_DE.h` dependency.

@@ -7,20 +7,20 @@ use is a primary requirement.
 
 ## Initial hardware
 
-The first implementation will reuse the existing **ATmega32U4 Arduino board +
-HC-06** hardware. USB currently identifies the board as an Arduino Leonardo
-(VID/PID `2341:8036`); the physical board has no readable model marking, so the
-Leonardo build profile is provisional.
+The first implementation reuses the existing **Arduino Leonardo/ATmega32U4 +
+JDY-30** hardware. The module is an HC-06-compatible Bluetooth Classic SPP
+replacement. USB identifies the board as an Arduino Leonardo (VID/PID
+`2341:8036`); its physical model marking is unreadable.
 
 ```text
 Rust desktop controller
         │ Bluetooth Classic SPP (serial)
         ▼
-     HC-06 ─ UART ─ Arduino Leonardo ─ USB HID ─ Target PC
+     JDY-30 ─ UART ─ Arduino Leonardo ─ USB HID ─ Target PC
 ```
 
-The HC-06 link is Bluetooth Classic SPP, not BLE. The Pro Micro is the USB HID
-device. An ESP32-S3/BLE design is not the current target.
+The Bluetooth link is Classic SPP, not BLE. The Leonardo is the USB HID device.
+An ESP32-S3/BLE design is not the current target.
 
 ## Required features
 
@@ -41,5 +41,7 @@ steps rather than all at once.
 - [Protocol draft](docs/protocol.md) describes the logical device contract; wire
   framing is not decided yet.
 - [Current state](STATE.md) is the concise handoff/checkpoint for ongoing work.
+- [Rust host probe](host-probe/README.md) validates SPP with `PING`/`PONG` only;
+  it does not send HID input.
 
-No new firmware or desktop application has been implemented yet.
+No feature-bearing firmware or full desktop controller has been implemented yet.
