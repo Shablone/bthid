@@ -56,6 +56,11 @@ link is encrypted or authenticated. Only `PING` was sent; no text or HID input
 was tested. Avoid sensitive input until link security and application-level
 authorization are understood.
 
+An attempted read of Linux `BT_SECURITY` reported `Low` and a zero-bit key size,
+but the same socket then failed to send with `NotConnected`. The value is not a
+reliable measurement of negotiated link security. Subsequent repeated SPP
+sessions also became intermittent; recheck after a clean device reconnect.
+
 ## Host probe
 
 The PING-only Rust utility is in `host-probe/`. It uses `bluer` direct RFCOMM
@@ -83,8 +88,11 @@ deferred because the existing Windows application is known to work.
 
 - The new Rust Windows COM path is not hardware-tested; this is intentionally
   deferred.
-- Link authentication/authorization is not verified; custom application
-  cryptography is not currently planned.
+- Link authentication/authorization is not verified; a Linux socket-security
+  read was inconclusive. Custom application cryptography is not currently
+  planned.
+- Repeated SPP sessions became intermittent; establish a clean reconnect before
+  relying on further transport measurements.
 - Module connection-time bytes are not captured.
 - Immediate reconnect may need a short retry delay.
 - Linux RFCOMM channel discovery/selection, protocol framing, GUI toolkit, and
