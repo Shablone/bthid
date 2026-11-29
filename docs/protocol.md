@@ -3,9 +3,13 @@
 **Status:** Logical requirements only. This document deliberately does not
 choose byte framing, a serialization format, or a Rust library.
 
-The first transport is a Bluetooth Classic SPP serial byte stream between the
-desktop controller and JDY-30 module. Protocol messages must therefore provide
-own boundaries; serial read and write calls do not preserve message boundaries.
+The ESP32-S3 transport is BLE GATT. The host writes bounded commands to one RX
+characteristic and receives responses/status through one TX characteristic.
+GATT writes do not imply a byte stream, so each write is one complete framed
+operation.
+
+The Leonardo/JDY-30 Classic-SPP transport was a legacy proof. It is not the
+ESP32-S3 wire protocol.
 
 The current firmware's `PING`/`PONG` line exchange is a temporary hardware
 smoke test only. It does not settle the production framing or command format.
@@ -50,6 +54,6 @@ These are semantic operations, not wire-level command names.
 - Exact HID usage representation and atomicity rules for key combinations.
 - Whether a checksum is useful in addition to the serial/Bluetooth link checks.
 
-Choose the simplest format that fits the ATmega32U4's memory and is easy to test
-on both host operating systems. Do not implement from this draft until the
-hardware spike confirms the real baud rate and connection behavior.
+Choose the simplest format that fits the ESP32-S3 and is easy to test on both
+host operating systems. Do not implement from this draft until the BLE smoke
+test confirms GATT behavior and MTU assumptions.

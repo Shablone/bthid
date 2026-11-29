@@ -1,16 +1,16 @@
 # Project state
 
-**Last updated:** 2026-11-26
-**Phase:** Rust host transport spike
-**Implementation:** PING-only Rust host probe added and verified on Linux
+**Last updated:** 2026-11-29
+**Phase:** ESP32-S3 migration
+**Implementation:** Legacy SPP probe retained; ESP32-S3 smoke-test setup started
 
 ## Confirmed with the user
 
-- Reuse the existing ATmega32U4 Arduino board and serial Bluetooth module; no
-  ESP32-S3 purchase is required.
-- The module appears as `JDY-30`; the user confirmed it is their HC-06-compatible
-  replacement.
-- Use Bluetooth Classic SPP, not BLE; Wi-Fi is not part of the initial design.
+- Target the newly purchased AYWHP ESP32-S3 Mini board.
+- Use BLE as the primary controller link.
+- Wi-Fi remains optional and is not required for the MVP.
+- The old Leonardo/JDY-30 Classic-SPP setup is retained as legacy reference
+  only.
 - Build a native Rust controller for Windows and Linux.
 - The legacy Windows application is confirmed by the user to work; defer
   hardware testing of the new Rust Windows path for now.
@@ -21,7 +21,34 @@
 - Keep commits in the `bthid` repository and do not push to a remote.
 - Project files may be maintained in English.
 
-## Hardware and firmware
+## Current ESP32-S3 hardware
+
+The board is attached at `/dev/ttyACM0` and identifies via USB as Espressif
+USB-JTAG/serial debug unit (`303a:1001`).
+
+Direct Espressif chip inspection reports:
+
+- Chip: ESP32-S3 (QFN56), revision v0.2
+- MAC: `a0:f2:62:f3:9e:9c`
+- Flash: 4 MB embedded XMC flash
+- PSRAM: 2 MB embedded AP_3v3 PSRAM
+- Features: Wi-Fi, BLE, USB-Serial/JTAG
+- Crystal: 40 MHz
+- USB interface: native USB-Serial/JTAG
+
+The ESP32-S3 PlatformIO board profile is now customized in
+`firmware/esp32-s3/boards/aywhp-esp32-s3-mini.json` for 4 MB flash and the
+project is configured for 2 MB external-memory naming as `qio_qspi`. The exact
+GPIO pinout and on-board button pins still need board-specific verification.
+Do not upload until this custom profile and native USB partition layout have
+been reviewed.
+
+The ESP32-S3 smoke-test firmware now builds successfully. It initializes native
+USB HID and BLE GATT and answers only `PING` with `PONG`; it sends no HID input.
+The 4 MB profile reports 56,672 bytes RAM and 944,553 bytes flash used. The
+firmware has not been uploaded.
+
+## Legacy Leonardo/JDY-30 hardware
 
 The connected board reports USB VID/PID `2341:8036` and the product name
 `Arduino Leonardo`; the physical board marking is unreadable. PlatformIO's
@@ -75,28 +102,18 @@ deferred because the existing Windows application is known to work.
 
 ## Next actions
 
-1. Capture/identify the module's connection-time UART status line and account
-   for it in framing.
-2. Determine the module's authentication/authorization behavior before enabling
-   real input.
+1. Build the ESP32-S3 BLE GATT and native USB-HID smoke test.
+2. Verify BLE advertising and PING/PONG without enabling HID text input.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
-4. Use the host probe to decide the production Rust transport abstraction.
-5. Test the Rust Windows COM path later, if/when useful.
+4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
+5. Test the Rust Windows BLE client later.
 
 ## Open risks and decisions
 
-- The new Rust Windows COM path is not hardware-tested; this is intentionally
-  deferred.
-- Link authentication/authorization is not verified; a Linux socket-security
-  read was inconclusive. Custom application cryptography is not currently
-  planned.
-- Repeated SPP sessions became intermittent; establish a clean reconnect before
-  relying on further transport measurements.
-- Module connection-time bytes are not captured.
-- Immediate reconnect may need a short retry delay.
-- Linux RFCOMM channel discovery/selection, protocol framing, GUI toolkit, and
-  application packaging remain open.
+- BLE pairing/bonding policy is not decided.
+- BLE MTU, GATT framing, GUI toolkit, and application packaging remain open.
+- The ESP32-S3 native USB-HID and BLE smoke test has not been flashed.
 - The checked workspace does not contain `Keyboard_DE.h`.
 
 ## Context maintenance rules

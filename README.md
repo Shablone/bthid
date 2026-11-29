@@ -5,22 +5,25 @@ and mouse input from a laptop to a target PC. The target receives ordinary USB
 HID input, so it needs no companion software or Bluetooth support. BIOS/UEFI
 use is a primary requirement.
 
-## Initial hardware
+## Target hardware
 
-The first implementation reuses the existing **Arduino Leonardo/ATmega32U4 +
-JDY-30** hardware. The module is an HC-06-compatible Bluetooth Classic SPP
-replacement. USB identifies the board as an Arduino Leonardo (VID/PID
-`2341:8036`); its physical model marking is unreadable.
+The implementation now targets an **ESP32-S3**, so one chip provides both
+native USB HID and Bluetooth Low Energy control:
 
 ```text
-Rust desktop controller
-        │ Bluetooth Classic SPP (serial)
+Rust desktop controller (Windows or Linux)
+        │ BLE
         ▼
-     JDY-30 ─ UART ─ Arduino Leonardo ─ USB HID ─ Target PC
+ESP32-S3 ─ native USB HID ─ Target PC
 ```
 
-The Bluetooth link is Classic SPP, not BLE. The Leonardo is the USB HID device.
-An ESP32-S3/BLE design is not the current target.
+The attached AYWHP ESP32-S3 Mini is identified directly as an ESP32-S3 (QFN56,
+revision v0.2) with 4 MB flash, 2 MB embedded PSRAM, Wi-Fi, BLE and
+USB-Serial/JTAG. BLE is the primary controller link; Wi-Fi may be a later
+optional transport.
+
+The previous Arduino Leonardo/JDY-30/Classic-SPP work remains in the repository
+as a legacy proof and validation reference.
 
 ## Required features
 

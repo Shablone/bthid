@@ -15,13 +15,12 @@ still need validation.
 
 ## Accepted decisions
 
-1. **Hardware:** start with the existing Arduino Leonardo/ATmega32U4 and
-   JDY-30 serial module (user-confirmed HC-06-compatible replacement). Do not
-   require buying an ESP32-S3 for the initial project.
-2. **Wireless transport:** use Bluetooth Classic SPP through a serial
-   connection. This is not BLE, but still works without using a Wi-Fi network.
+1. **Hardware:** target the ESP32-S3; it provides native USB HID and BLE in one
+   chip. The ESP32-S3 must have native USB-OTG/USB-Serial support.
+2. **Wireless transport:** use BLE GATT as the primary controller link.
+   Wi-Fi/AP control is optional and may be added later.
 3. **Host application:** build a native Rust application for Windows and Linux.
-4. **Target interface:** the Leonardo presents USB HID; the target PC needs no
+4. **Target interface:** the ESP32-S3 presents USB HID; the target PC needs no
    companion software.
 5. **Scope:** text/clipboard, German and US target layouts, special keys,
    combinations, and mouse input are all required, delivered incrementally.
@@ -38,13 +37,12 @@ still need validation.
 └──────────────────┬──────────────────┘
                    │ command protocol
 ┌──────────────────▼──────────────────┐
-│ OS Bluetooth Classic SPP connection │
-│ Windows: serial/COM path             │
-│ Linux: BlueZ/RFCOMM path (to verify) │
+│ BLE GATT control connection         │
+│ Windows/Linux BLE central            │
 └──────────────────┬──────────────────┘
-                   │ RFCOMM byte stream
+                   │ GATT write/notify
 ┌──────────────────▼──────────────────┐
-│ JDY-30 ─ UART ─ ATmega32U4 firmware │
+│ ESP32-S3 firmware                    │
 │ framing, validation, layout, HID     │
 └──────────────────┬──────────────────┘
                    │ USB HID
@@ -59,40 +57,18 @@ on a particular desktop UI toolkit.
 
 ### Bluetooth connection
 
-The old Windows application uses a serial port, which is consistent with SPP.
-Windows and Linux connection setup are separate validation gates. Do not assume
-a generic BLE library can talk to this Classic SPP module.
+BLE replaces Classic SPP for the ESP32-S3 target. The firmware should expose a
+single Nordic-UART-style RX/TX GATT service as the first command transport, or
+an equivalent small custom service with explicit UUIDs.
 
-Keep the OS-specific connection implementation behind a small transport
-interface. The Linux transport has been validated with a direct RFCOMM socket;
-the user confirms the legacy Windows application works over its serial port.
-Testing the new Rust Windows COM-port implementation is deferred; it is not a
-blocker for the current development phase.
+Bluetooth pairing is enabled or disabled independently of HID enumeration.
+The first smoke test should advertise without pairing and send only `PING`/
+`PONG`; actual HID input remains disabled until the USB and BLE state machines
+have been verified.
 
-The Linux hardware spike on 2026-11-26 identified the user's nearby serial
-module as `JDY-30` (user-confirmed HC-06 replacement). SDP reports the Serial
-Port Profile on RFCOMM channel 1. A direct Linux RFCOMM socket connected and
-completed the firmware's `PING`/`PONG` exchange without creating a `/dev/rfcomm`
-device or explicitly pairing first. The `rfcomm` command itself could not create
-a TTY with normal user permissions, so prefer a direct socket transport over a
-root-managed RFCOMM device on Linux.
-
-The first bytes received after a fresh connection were `ERR`, followed by
-`PONG` after `PING`. This indicates unsolicited module/UART data is reaching
-the current line-oriented smoke-test firmware; its exact content is not yet
-logged. The host protocol must tolerate or explicitly identify connection-time
-status data. An immediate reconnect once failed with `Device or resource busy`;
-reconnecting after a three-second pause succeeded.
-
-The successful test did not explicitly pair the module. This does not establish
-whether the connection was encrypted or otherwise authenticated. Do not send
-sensitive text or enable input beyond diagnostics until the module's link
-security and an application-level authorization strategy are understood.
-
-For the first host-side diagnostic, use a direct RFCOMM socket on Linux
-(`bluer`) and a serial COM port on Windows (`serialport`). The existing Windows
-application is known to work; testing the new Rust COM-port path is deferred.
-The transport choice remains provisional until that path is needed.
+Classic-SPP and JDY-30 experience remains relevant only to the old setup. The
+JDY-30 code and Linux RFCOMM probe must not be loaded into the ESP32-S3
+firmware path.
 
 ### Text and keyboard layouts
 
@@ -100,7 +76,7 @@ The controller sends text together with an explicit target layout identifier
 (initial profiles: `de-DE` and `en-US`). The proposed single source of truth for
 character-to-HID mapping is the firmware, so future controller frontends do not
 need separate layout tables. This proposal must be checked against the
-ATmega32U4's memory and the supported character set before implementation.
+ESP32-S3 flash/RAM and the supported character set before implementation.
 
 The old sketch includes `Keyboard_DE.h`, but that file is not present in the
 checked legacy projects. The linked upstream Arduino
@@ -120,8 +96,8 @@ be reported rather than silently substituted or typed incorrectly.
 
 ### Reliability and failure behavior
 
-- SPP is a byte stream, not a message transport. The protocol needs explicit
-  framing and must handle partial reads/writes.
+- BLE write operations are not an arbitrary stream. The protocol needs explicit
+  framing or a bounded operation payload.
 - Longer text must be transferred in bounded chunks with acknowledgements or
   equivalent flow control; do not assume one serial write is delivered as one
   complete message.
@@ -149,10 +125,8 @@ Never expose secrets or fixed pairing credentials in source code.
 
 ## Delivery order
 
-1. Keep the current Linux SPP proof and existing Windows app behavior as the
-   transport baseline; defer testing the new Rust Windows path.
-2. Prove a minimal firmware path: receive a bounded command and emit/release USB
-   keyboard reports.
+1. Build a BLE-only PING/PONG and BLE advertising smoke test.
+2. Prove native USB HID text output and safe key release.
 3. Add text transfer, chunking, and manually selected DE/US mapping.
 4. Add special keys and combinations.
 5. Add mouse movement and buttons.
@@ -163,10 +137,8 @@ These are implementation stages, not cuts to the required feature set.
 
 ## Open decisions and validation gates
 
-- Exact ATmega32U4 board variant, clock/voltage, Bluetooth module variant,
-  wiring, and configured baud rate.
-- Module/OS pairing and authorization behavior; new Rust Windows serial path is
-  intentionally not hardware-tested yet.
+- Exact AYWHP board GPIO/pin and reset/boot behavior.
+- BLE pairing, bonding, and authorization requirements.
 - Source and behavior of the legacy `Keyboard_DE.h` dependency.
 - Supported character set, layout tables, text chunk size, and serial throughput.
 - Protocol framing, encoding, version negotiation, and response format.
