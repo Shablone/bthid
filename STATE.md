@@ -56,6 +56,10 @@ Hardware verification on 2026-11-29:
 - A Linux Bleak GATT client connected and wrote `PING` to the RX characteristic;
   the TX notification returned `PONG`.
 - The smoke-test firmware sent no HID key or mouse report.
+- The board's separately labeled `BAT` LED is a battery/charger status indicator,
+  not the GPIO-controlled RGB LED. Firmware code cannot disable it reliably;
+  its flashing is independent of BLE/HID and requires the board/charger
+  hardware circuit to be changed or disabled.
 
 ## Legacy Leonardo/JDY-30 hardware
 
