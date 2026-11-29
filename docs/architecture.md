@@ -70,6 +70,12 @@ Classic-SPP and JDY-30 experience remains relevant only to the old setup. The
 JDY-30 code and Linux RFCOMM probe must not be loaded into the ESP32-S3
 firmware path.
 
+Hardware verification on 2026-11-29 confirmed both main surfaces:
+
+- Linux enumerated the board as a USB keyboard and mouse.
+- BLE advertised as `bthid-s3`.
+- A GATT write of `PING` returned a `PONG` notification.
+
 ### Text and keyboard layouts
 
 The controller sends text together with an explicit target layout identifier

@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-11-29
 **Phase:** ESP32-S3 migration
-**Implementation:** Legacy SPP probe retained; ESP32-S3 smoke-test setup started
+**Implementation:** ESP32-S3 native USB HID and BLE GATT smoke tests passed
 
 ## Confirmed with the user
 
@@ -40,13 +40,22 @@ The ESP32-S3 PlatformIO board profile is now customized in
 `firmware/esp32-s3/boards/aywhp-esp32-s3-mini.json` for 4 MB flash and the
 project is configured for 2 MB external-memory naming as `qio_qspi`. The exact
 GPIO pinout and on-board button pins still need board-specific verification.
-Do not upload until this custom profile and native USB partition layout have
-been reviewed.
 
 The ESP32-S3 smoke-test firmware now builds successfully. It initializes native
 USB HID and BLE GATT and answers only `PING` with `PONG`; it sends no HID input.
 The 4 MB profile reports 56,672 bytes RAM and 944,553 bytes flash used. The
-firmware has not been uploaded.
+firmware was uploaded successfully.
+
+Hardware verification on 2026-11-29:
+
+- `lsusb` identifies the board as `Espressif Systems AYWHP ESP32-S3 Mini
+  (4MB Flash, 2MB PSRAM)`, VID/PID `303a:1001`.
+- Linux exposes `/dev/input/by-id/...-event-kbd` and
+  `...-event-mouse`, confirming native USB keyboard and mouse enumeration.
+- BLE advertising exposes `bthid-s3`.
+- A Linux Bleak GATT client connected and wrote `PING` to the RX characteristic;
+  the TX notification returned `PONG`.
+- The smoke-test firmware sent no HID key or mouse report.
 
 ## Legacy Leonardo/JDY-30 hardware
 
@@ -102,8 +111,8 @@ deferred because the existing Windows application is known to work.
 
 ## Next actions
 
-1. Build the ESP32-S3 BLE GATT and native USB-HID smoke test.
-2. Verify BLE advertising and PING/PONG without enabling HID text input.
+1. Add a Rust BLE central probe for Linux and prepare Windows BLE support.
+2. Implement the first text/HID command with explicit DE/US layout selection.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
 4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
@@ -113,7 +122,6 @@ deferred because the existing Windows application is known to work.
 
 - BLE pairing/bonding policy is not decided.
 - BLE MTU, GATT framing, GUI toolkit, and application packaging remain open.
-- The ESP32-S3 native USB-HID and BLE smoke test has not been flashed.
 - The checked workspace does not contain `Keyboard_DE.h`.
 
 ## Context maintenance rules
