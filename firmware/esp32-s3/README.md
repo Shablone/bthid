@@ -17,7 +17,6 @@ The smoke firmware accepts a volatile layout setting and bounded text commands:
 SETUS
 SETDE
 TEXT:<ASCII text or supported German characters>
-ENTER_BOOTLOADER
 ```
 
 Supported German characters are `ä`, `ö`, `ü`, `Ä`, `Ö`, `Ü`, `ß` and `€`.

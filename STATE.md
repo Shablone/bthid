@@ -64,6 +64,12 @@ Hardware verification on 2026-11-29:
   its flashing is independent of BLE/HID and requires the board/charger
   hardware circuit to be changed or disabled.
 
+Automatic repeat flashing was investigated on 2026-11-30. The Arduino
+`usb_persist_restart(RESTART_BOOTLOADER)` mechanism reopened `/dev/ttyACM0`,
+but esptool still produced USB-JTAG write-timeout errors. The separate
+`ENTER_BOOTLOADER` GATT command was removed. Development flashing remains
+manual: hold BOOT, press RESET, then upload.
+
 Hardware verification on 2026-11-30:
 
 - The volatile-layout text HID firmware was flashed successfully.
