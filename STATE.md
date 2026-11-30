@@ -64,6 +64,16 @@ Hardware verification on 2026-11-29:
   its flashing is independent of BLE/HID and requires the board/charger
   hardware circuit to be changed or disabled.
 
+Hardware verification on 2026-11-30:
+
+- The volatile-layout text HID firmware was flashed successfully.
+- USB HID remained enumerated as keyboard and mouse.
+- BLE advertising remained available as `bthid-s3`.
+- `SETUS` returned `LAYOUT_US`; `TEXT:bthid test` returned `ACK_US`.
+- `SETDE` returned `LAYOUT_DE`; `TEXT:äöüß ÄÖÜ €` returned `ACK_DE`.
+- `TEXT:😀` returned `ERR_CHAR`, and the firmware did not emit an HID sequence
+  for unsupported text.
+
 ## Legacy Leonardo/JDY-30 hardware
 
 The connected board reports USB VID/PID `2341:8036` and the product name
@@ -118,12 +128,11 @@ deferred because the existing Windows application is known to work.
 
 ## Next actions
 
-1. Flash and hardware-test the volatile-layout text HID firmware.
-2. Add a Rust BLE central probe for Linux and prepare Windows BLE support.
-3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
+1. Add a Rust BLE central probe for Linux and prepare Windows BLE support.
+2. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
-4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
-5. Test the Rust Windows BLE client later.
+3. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
+4. Test the Rust Windows BLE client later.
 
 ## Open risks and decisions
 
