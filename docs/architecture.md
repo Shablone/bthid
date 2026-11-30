@@ -79,9 +79,12 @@ Hardware verification on 2026-11-29 confirmed both main surfaces:
 ### Text and keyboard layouts
 
 The controller sends text together with an explicit target layout identifier
-(initial profiles: `de-DE` and `en-US`). The proposed single source of truth for
-character-to-HID mapping is the firmware, so future controller frontends do not
-need separate layout tables. This proposal must be checked against the
+(initial profiles: `de-DE` and `en-US`). The controller includes one layout
+selection in the first active BLE session, and the user can change it until the
+next reboot or another explicit layout change. The selection is not persisted.
+The proposed single source of truth for character-to-HID mapping is the
+firmware, so future controller frontends do not need separate layout tables.
+This proposal must be checked against the
 ESP32-S3 flash/RAM and the supported character set before implementation.
 
 The old sketch includes `Keyboard_DE.h`, but that file is not present in the

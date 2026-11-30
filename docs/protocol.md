@@ -11,8 +11,20 @@ operation.
 The Leonardo/JDY-30 Classic-SPP transport was a legacy proof. It is not the
 ESP32-S3 wire protocol.
 
-The current firmware's `PING`/`PONG` line exchange is a temporary hardware
-smoke test only. It does not settle the production framing or command format.
+The first text command is `TEXT:<utf-8>`. The target layout is a volatile
+session setting:
+
+- `SETUS` selects US-English.
+- `SETDE` selects German.
+- `TEXT:<text>` types text using the currently selected layout.
+
+The controller sends the chosen layout as part of the first active session
+connection. It may use a UI default, but the user can change it for the next
+target PC at any time. The Dongle does not persist this setting across reboots.
+
+One BLE write is one complete command. There is no automatic Enter after text.
+Unsupported UTF-8 characters return an explicit `ERR_CHAR` notification.
+`PING` and `PONG` remain in the smoke-test firmware.
 
 ## Logical operations
 

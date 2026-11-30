@@ -16,6 +16,9 @@
   hardware testing of the new Rust Windows path for now.
 - Required features: clipboard/text, manually selected German/US target layout,
   special keys, key combinations, and mouse input.
+- The layout is volatile for the current Dongle session: sent with the first
+  active BLE connection, changeable by the user, and never persisted across
+  reboot.
 - BIOS/UEFI input is a primary use case; the target receives USB HID.
 - Deliver all required features in stages; leave the legacy projects untouched.
 - Keep commits in the `bthid` repository and do not push to a remote.
@@ -115,8 +118,8 @@ deferred because the existing Windows application is known to work.
 
 ## Next actions
 
-1. Add a Rust BLE central probe for Linux and prepare Windows BLE support.
-2. Implement the first text/HID command with explicit DE/US layout selection.
+1. Flash and hardware-test the volatile-layout text HID firmware.
+2. Add a Rust BLE central probe for Linux and prepare Windows BLE support.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
 4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
