@@ -31,12 +31,27 @@ impl BthidApp {
         let (response_tx, response_rx) = mpsc::channel();
 
         thread::spawn(move || {
+            let runtime = match tokio::runtime::Runtime::new() {
+                Ok(runtime) => runtime,
+                Err(error) => {
+                    let _ = response_tx.send(WorkerResponse::Status(format!(
+                        "Error: failed to create async runtime: {error}"
+                    )));
+                    return;
+                }
+            };
+            let mut connection: Option<BthidConnection> = None;
+            let mut active_layout: Option<TargetLayout> = None;
+
             while let Ok(request) = request_rx.recv() {
-                let result = run_request(request);
+                let started = std::time::Instant::now();
+                let result = run_request(&runtime, &mut connection, &mut active_layout, request);
                 let message = match result {
                     Ok(message) => message,
                     Err(error) => format!("Error: {error}"),
                 };
+                let elapsed = started.elapsed();
+                let message = format!("{message} ({:.1}s)", elapsed.as_secs_f64());
                 if response_tx.send(WorkerResponse::Status(message)).is_err() {
                     break;
                 }
@@ -58,7 +73,12 @@ impl BthidApp {
     }
 }
 
-fn run_request(request: WorkerRequest) -> Result<String, Box<dyn std::error::Error>> {
+fn run_request(
+    runtime: &tokio::runtime::Runtime,
+    connection: &mut Option<BthidConnection>,
+    active_layout: &mut Option<TargetLayout>,
+    request: WorkerRequest,
+) -> Result<String, Box<dyn std::error::Error>> {
     let (layout, text) = match request {
         WorkerRequest::Connect(layout) => (layout, None),
         WorkerRequest::SendText(layout, text) => (layout, Some(text)),
@@ -68,18 +88,34 @@ fn run_request(request: WorkerRequest) -> Result<String, Box<dyn std::error::Err
         }
     };
 
-    let runtime = tokio::runtime::Runtime::new()?;
-    let connection = runtime.block_on(BthidConnection::connect(
-        DEFAULT_DEVICE_NAME,
-        Duration::from_secs(4),
-    ))?;
+    if connection.is_none() {
+        *connection = Some(runtime.block_on(BthidConnection::connect(
+            DEFAULT_DEVICE_NAME,
+            Duration::from_secs(4),
+        ))?);
+    }
 
-    let layout_result = runtime.block_on(connection.set_layout(layout))?;
+    let layout_result = if *active_layout == Some(layout) {
+        format!("Layout: {}", layout.name())
+    } else {
+        let response = runtime.block_on(
+            connection
+                .as_ref()
+                .expect("connection was created")
+                .set_layout(layout),
+        )?;
+        *active_layout = Some(layout);
+        response
+    };
     let text_result = match text {
-        Some(text) => runtime.block_on(connection.send_text(&text))?,
+        Some(text) => runtime.block_on(
+            connection
+                .as_ref()
+                .expect("connection was created")
+                .send_text(&text),
+        )?,
         None => "Connected".to_owned(),
     };
-    runtime.block_on(connection.disconnect())?;
 
     Ok(format!("{layout_result}; {text_result}"))
 }

@@ -140,7 +140,7 @@ deferred because the existing Windows application is known to work.
 
 ## Next actions
 
-1. Improve the egui desktop shell with connection state and clipboard input.
+1. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
 2. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
 3. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.

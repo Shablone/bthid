@@ -79,3 +79,7 @@ cargo run --bin bthid-gui
 
 The Linux window launches successfully. Windows cross-compilation uses the
 glow renderer and is prepared but not hardware-verified.
+
+The worker keeps a BLE connection open after the first successful action.
+The layout is sent only when the user changes it. Status messages include the
+elapsed time for Connect, Text and Clipboard actions.
