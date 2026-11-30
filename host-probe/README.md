@@ -70,6 +70,9 @@ The `bthid-gui` binary provides the first native desktop interface:
 - send text
 - send clipboard text
 - connect/status feedback
+- navigation keys
+- F1 through F12
+- Ctrl+Alt+Delete, Alt+Tab, Alt+F4 and Win+R
 
 Run locally:
 

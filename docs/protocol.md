@@ -18,6 +18,22 @@ session setting:
 - `SETDE` selects German.
 - `TEXT:<text>` types text using the currently selected layout.
 
+Special-key commands are layout-independent HID key names:
+
+- `KEY:ENTER`, `KEY:TAB`, `KEY:ESC`, `KEY:BACKSPACE`, `KEY:DELETE`,
+  `KEY:HOME`, `KEY:END`, `KEY:UP`, `KEY:DOWN`, `KEY:LEFT`, `KEY:RIGHT`
+- `KEY:F1` through `KEY:F12`
+
+Combinations are sent as one atomic press/release operation:
+
+- `COMBO:CTRL+ALT+DELETE`
+- `COMBO:ALT+TAB`
+- `COMBO:ALT+F4`
+- `COMBO:WIN+R`
+
+The modifier names are `CTRL`, `SHIFT`, `ALT`, `ALTGR`, `WIN`; key names use
+the same special-key names or letter names `A` through `Z`.
+
 The controller sends the chosen layout as part of the first active session
 connection. It may use a UI default, but the user can change it for the next
 target PC at any time. The Dongle does not persist this setting across reboots.

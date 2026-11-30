@@ -120,6 +120,41 @@ impl BthidConnection {
         Ok(String::from_utf8_lossy(&response.value).into_owned())
     }
 
+    pub async fn send_key(&self, name: &str) -> Result<String, Box<dyn Error>> {
+        let command = format!("KEY:{name}");
+        self.peripheral.subscribe(&self.tx).await?;
+        let mut notifications = self.peripheral.notifications().await?;
+        self.peripheral
+            .write(&self.rx, command.as_bytes(), WriteType::WithResponse)
+            .await?;
+        let response = timeout(Duration::from_secs(3), notifications.next())
+            .await?
+            .ok_or("No key response")?;
+        Ok(String::from_utf8_lossy(&response.value).into_owned())
+    }
+
+    pub async fn send_combo(
+        &self,
+        modifiers: &[&str],
+        key: &str,
+    ) -> Result<String, Box<dyn Error>> {
+        let mut command = String::from("COMBO:");
+        for modifier in modifiers {
+            command.push_str(modifier);
+            command.push('+');
+        }
+        command.push_str(key);
+        self.peripheral.subscribe(&self.tx).await?;
+        let mut notifications = self.peripheral.notifications().await?;
+        self.peripheral
+            .write(&self.rx, command.as_bytes(), WriteType::WithResponse)
+            .await?;
+        let response = timeout(Duration::from_secs(3), notifications.next())
+            .await?
+            .ok_or("No combo response")?;
+        Ok(String::from_utf8_lossy(&response.value).into_owned())
+    }
+
     pub async fn disconnect(&self) -> Result<(), Box<dyn Error>> {
         self.peripheral.disconnect().await?;
         Ok(())

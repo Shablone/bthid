@@ -10,6 +10,8 @@ enum WorkerRequest {
     Connect(TargetLayout),
     SendText(TargetLayout, String),
     SendClipboard(TargetLayout),
+    SendKey(String),
+    SendCombo(Vec<String>, String),
 }
 
 enum WorkerResponse {
@@ -79,13 +81,15 @@ fn run_request(
     active_layout: &mut Option<TargetLayout>,
     request: WorkerRequest,
 ) -> Result<String, Box<dyn std::error::Error>> {
-    let (layout, text) = match request {
-        WorkerRequest::Connect(layout) => (layout, None),
-        WorkerRequest::SendText(layout, text) => (layout, Some(text)),
+    let (layout, text) = match &request {
+        WorkerRequest::Connect(layout) => (*layout, None),
+        WorkerRequest::SendText(layout, text) => (*layout, Some(text.clone())),
         WorkerRequest::SendClipboard(layout) => {
             let mut clipboard = Clipboard::new()?;
-            (layout, Some(clipboard.get_text()?))
+            (*layout, Some(clipboard.get_text()?))
         }
+        WorkerRequest::SendKey(_) => (TargetLayout::Us, None),
+        WorkerRequest::SendCombo(_, _) => (TargetLayout::Us, None),
     };
 
     if connection.is_none() {
@@ -95,17 +99,22 @@ fn run_request(
         ))?);
     }
 
-    let layout_result = if *active_layout == Some(layout) {
-        format!("Layout: {}", layout.name())
-    } else {
-        let response = runtime.block_on(
-            connection
-                .as_ref()
-                .expect("connection was created")
-                .set_layout(layout),
-        )?;
-        *active_layout = Some(layout);
-        response
+    let layout_result = match &text {
+        Some(_) => {
+            if *active_layout == Some(layout) {
+                format!("Layout: {}", layout.name())
+            } else {
+                let response = runtime.block_on(
+                    connection
+                        .as_ref()
+                        .expect("connection was created")
+                        .set_layout(layout),
+                )?;
+                *active_layout = Some(layout);
+                response
+            }
+        }
+        None => format!("Layout: {}", layout.name()),
     };
     let text_result = match text {
         Some(text) => runtime.block_on(
@@ -117,7 +126,26 @@ fn run_request(
         None => "Connected".to_owned(),
     };
 
-    Ok(format!("{layout_result}; {text_result}"))
+    let result = match request {
+        WorkerRequest::SendKey(name) => runtime.block_on(
+            connection
+                .as_ref()
+                .expect("connection was created")
+                .send_key(&name),
+        )?,
+        WorkerRequest::SendCombo(modifiers, key) => {
+            let modifier_refs: Vec<&str> = modifiers.iter().map(String::as_str).collect();
+            runtime.block_on(
+                connection
+                    .as_ref()
+                    .expect("connection was created")
+                    .send_combo(&modifier_refs, &key),
+            )?
+        }
+        _ => text_result,
+    };
+
+    Ok(format!("{layout_result}; {result}"))
 }
 
 impl eframe::App for BthidApp {
@@ -141,6 +169,62 @@ impl eframe::App for BthidApp {
             });
 
             ui.text_edit_multiline(&mut self.text);
+
+            ui.label("Special keys:");
+            ui.horizontal_wrapped(|ui| {
+                for key in [
+                    "ENTER",
+                    "TAB",
+                    "ESC",
+                    "BACKSPACE",
+                    "DELETE",
+                    "HOME",
+                    "END",
+                    "UP",
+                    "DOWN",
+                    "LEFT",
+                    "RIGHT",
+                ] {
+                    if ui.button(key).clicked() {
+                        self.busy = true;
+                        self.status = format!("Sending {key}...");
+                        self.send_request(WorkerRequest::SendKey(key.to_owned()));
+                    }
+                }
+            });
+
+            ui.horizontal_wrapped(|ui| {
+                for number in 1..=12 {
+                    let key = format!("F{number}");
+                    if ui.button(&key).clicked() {
+                        self.busy = true;
+                        self.status = format!("Sending {key}...");
+                        self.send_request(WorkerRequest::SendKey(key));
+                    }
+                }
+            });
+
+            ui.label("Common combinations:");
+            ui.horizontal_wrapped(|ui| {
+                let combinations = [
+                    ("Ctrl+Alt+Del", vec!["CTRL", "ALT", "DELETE"]),
+                    ("Alt+Tab", vec!["ALT", "TAB"]),
+                    ("Alt+F4", vec!["ALT", "F4"]),
+                    ("Win+R", vec!["WIN", "R"]),
+                ];
+                for (label, parts) in combinations {
+                    if ui.button(label).clicked() {
+                        self.busy = true;
+                        self.status = format!("Sending {label}...");
+                        let key = parts.last().expect("combo has a key").to_string();
+                        let modifiers = parts[..parts.len() - 1]
+                            .iter()
+                            .map(|value| value.to_string())
+                            .collect();
+                        self.send_request(WorkerRequest::SendCombo(modifiers, key));
+                    }
+                }
+            });
 
             ui.horizontal(|ui| {
                 let connect = ui.button("Connect");

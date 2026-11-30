@@ -1,4 +1,5 @@
 #include <Arduino.h>
+#include <cstdlib>
 #include <BLE2902.h>
 #include <BLECharacteristic.h>
 #include <BLEDevice.h>
@@ -36,6 +37,135 @@ void notifyText(const char *message) {
     txCharacteristic->notify();
   }
 }
+
+bool parseSpecialKey(const std::string &name, uint8_t &key) {
+    if (name == "ENTER") key = 0x28;
+    else if (name == "ESC") key = 0x29;
+    else if (name == "BACKSPACE") key = 0x2A;
+    else if (name == "TAB") key = 0x2B;
+    else if (name == "SPACE") key = 0x2C;
+    else if (name == "DELETE") key = 0x4C;
+    else if (name == "HOME") key = 0x4A;
+    else if (name == "END") key = 0x4D;
+    else if (name == "PAGEUP") key = 0x4B;
+    else if (name == "PAGEDOWN") key = 0x4E;
+    else if (name == "RIGHT") key = 0x4F;
+    else if (name == "LEFT") key = 0x50;
+    else if (name == "DOWN") key = 0x51;
+    else if (name == "UP") key = 0x52;
+    else if (name == "INSERT") key = 0x49;
+    else if (name == "CAPSLOCK") key = 0x39;
+    else if (name == "PRINTSCREEN") key = 0x46;
+    else if (name.size() >= 2 && name[0] == 'F') {
+      const std::string numberText = name.substr(1);
+      char *end = nullptr;
+      const long number = strtol(numberText.c_str(), &end, 10);
+      if (end != numberText.c_str() && *end == '\0' && number >= 1 && number <= 24) {
+        key = 0x3A + static_cast<uint8_t>(number - 1);
+      } else {
+        return false;
+      }
+    } else {
+      return false;
+    }
+    return true;
+  }
+
+  bool parseKeyName(const std::string &name, uint8_t &key) {
+    if (parseSpecialKey(name, key)) {
+      return true;
+    }
+    if (name.size() == 1) {
+      char character = name[0];
+      if (character >= 'a' && character <= 'z') {
+        key = 0x04 + static_cast<uint8_t>(character - 'a');
+        return true;
+      }
+      if (character >= 'A' && character <= 'Z') {
+        key = 0x04 + static_cast<uint8_t>(character - 'A');
+        return true;
+      }
+      if (character >= '0' && character <= '9') {
+        key = character == '0' ? 0x27 : 0x1E + static_cast<uint8_t>(character - '1');
+        return true;
+      }
+    }
+    return false;
+  }
+
+  uint8_t parseModifier(const std::string &name) {
+    if (name == "CTRL") return 0xE0;
+    if (name == "SHIFT") return 0xE1;
+    if (name == "ALT") return 0xE2;
+    if (name == "WIN") return 0xE3;
+    if (name == "ALTGR") return 0xE6;
+    return 0;
+  }
+
+  void pressRawCombo(const uint8_t modifiers, const uint8_t key) {
+    if (modifiers & 0x01) Keyboard.pressRaw(0xE0);
+    if (modifiers & 0x02) Keyboard.pressRaw(0xE1);
+    if (modifiers & 0x04) Keyboard.pressRaw(0xE2);
+    if (modifiers & 0x08) Keyboard.pressRaw(0xE3);
+    if (modifiers & 0x40) Keyboard.pressRaw(0xE6);
+    Keyboard.pressRaw(key);
+    delay(10);
+    Keyboard.releaseAll();
+    delay(10);
+  }
+
+  bool sendKey(const std::string &payload) {
+    if (payload.rfind("KEY:", 0) != 0) {
+      notifyText("ERR_COMMAND");
+      return false;
+    }
+    std::string name = payload.substr(4);
+    uint8_t key = 0;
+    if (!parseKeyName(name, key)) {
+      notifyText("ERR_KEY");
+      return false;
+    }
+    pressRawCombo(0, key);
+    notifyText("ACK_KEY");
+    return true;
+  }
+
+  bool sendCombo(const std::string &payload) {
+    if (payload.rfind("COMBO:", 0) != 0) {
+      notifyText("ERR_COMMAND");
+      return false;
+    }
+
+    uint8_t modifierMask = 0;
+    size_t start = 6;
+    size_t plus = payload.find('+', start);
+    std::string keyName;
+    while (plus != std::string::npos) {
+      const std::string modifierName = payload.substr(start, plus - start);
+      const uint8_t modifier = parseModifier(modifierName);
+      if (modifier == 0) {
+        notifyText("ERR_MODIFIER");
+        return false;
+      }
+      modifierMask |= modifier == 0xE0 ? 0x01 :
+                      modifier == 0xE1 ? 0x02 :
+                      modifier == 0xE2 ? 0x04 :
+                      modifier == 0xE3 ? 0x08 : 0x40;
+      start = plus + 1;
+      plus = payload.find('+', start);
+    }
+    keyName = payload.substr(start);
+
+    uint8_t key = 0;
+    if (!parseKeyName(keyName, key)) {
+      notifyText("ERR_KEY");
+      return false;
+    }
+
+    pressRawCombo(modifierMask, key);
+    notifyText("ACK_COMBO");
+    return true;
+  }
 
 bool deAsciiKeys(char character, HidKeys &keys) {
   if (character >= 'a' && character <= 'z') {
@@ -258,6 +388,10 @@ class RxCallbacks : public BLECharacteristicCallbacks {
       notifyText("LAYOUT_US");
     } else if (value.rfind("TEXT:", 0) == 0) {
       sendText(value);
+    } else if (value.rfind("KEY:", 0) == 0) {
+      sendKey(value);
+    } else if (value.rfind("COMBO:", 0) == 0) {
+      sendCombo(value);
     } else if (value == "PING") {
       txCharacteristic->setValue(std::string("PONG"));
       txCharacteristic->notify();

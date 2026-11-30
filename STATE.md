@@ -140,8 +140,9 @@ deferred because the existing Windows application is known to work.
 
 ## Next actions
 
-1. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
-2. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
+1. Flash and hardware-test KEY/COMBO firmware commands.
+2. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
+3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
 3. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
 4. Test the Rust Windows BLE client later.
