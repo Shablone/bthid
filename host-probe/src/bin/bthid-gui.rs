@@ -1,0 +1,147 @@
+use arboard::Clipboard;
+use eframe::egui;
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+use bthid_host_probe::{BthidConnection, DEFAULT_DEVICE_NAME, TargetLayout};
+
+enum WorkerRequest {
+    Connect(TargetLayout),
+    SendText(TargetLayout, String),
+    SendClipboard(TargetLayout),
+}
+
+enum WorkerResponse {
+    Status(String),
+}
+
+struct BthidApp {
+    layout: TargetLayout,
+    text: String,
+    status: String,
+    busy: bool,
+    request_tx: mpsc::Sender<WorkerRequest>,
+    response_rx: mpsc::Receiver<WorkerResponse>,
+}
+
+impl BthidApp {
+    fn new(_cc: &eframe::CreationContext<'_>) -> Self {
+        let (request_tx, request_rx) = mpsc::channel();
+        let (response_tx, response_rx) = mpsc::channel();
+
+        thread::spawn(move || {
+            while let Ok(request) = request_rx.recv() {
+                let result = run_request(request);
+                let message = match result {
+                    Ok(message) => message,
+                    Err(error) => format!("Error: {error}"),
+                };
+                if response_tx.send(WorkerResponse::Status(message)).is_err() {
+                    break;
+                }
+            }
+        });
+
+        Self {
+            layout: TargetLayout::De,
+            text: String::new(),
+            status: "Disconnected".to_owned(),
+            busy: false,
+            request_tx,
+            response_rx,
+        }
+    }
+
+    fn send_request(&self, request: WorkerRequest) {
+        let _ = self.request_tx.send(request);
+    }
+}
+
+fn run_request(request: WorkerRequest) -> Result<String, Box<dyn std::error::Error>> {
+    let (layout, text) = match request {
+        WorkerRequest::Connect(layout) => (layout, None),
+        WorkerRequest::SendText(layout, text) => (layout, Some(text)),
+        WorkerRequest::SendClipboard(layout) => {
+            let mut clipboard = Clipboard::new()?;
+            (layout, Some(clipboard.get_text()?))
+        }
+    };
+
+    let runtime = tokio::runtime::Runtime::new()?;
+    let connection = runtime.block_on(BthidConnection::connect(
+        DEFAULT_DEVICE_NAME,
+        Duration::from_secs(4),
+    ))?;
+
+    let layout_result = runtime.block_on(connection.set_layout(layout))?;
+    let text_result = match text {
+        Some(text) => runtime.block_on(connection.send_text(&text))?,
+        None => "Connected".to_owned(),
+    };
+    runtime.block_on(connection.disconnect())?;
+
+    Ok(format!("{layout_result}; {text_result}"))
+}
+
+impl eframe::App for BthidApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        while let Ok(response) = self.response_rx.try_recv() {
+            match response {
+                WorkerResponse::Status(message) => {
+                    self.status = message;
+                    self.busy = false;
+                }
+            }
+        }
+
+        egui::CentralPanel::default().show(ui, |ui| {
+            ui.heading("bthid");
+
+            ui.horizontal(|ui| {
+                ui.label("Target layout:");
+                ui.radio_value(&mut self.layout, TargetLayout::Us, "US");
+                ui.radio_value(&mut self.layout, TargetLayout::De, "DE");
+            });
+
+            ui.text_edit_multiline(&mut self.text);
+
+            ui.horizontal(|ui| {
+                let connect = ui.button("Connect");
+                let send = ui.add_enabled(
+                    !self.busy && !self.text.is_empty(),
+                    egui::Button::new("Send text"),
+                );
+                let clipboard = ui.add_enabled(!self.busy, egui::Button::new("Send clipboard"));
+
+                if connect.clicked() {
+                    self.busy = true;
+                    self.status = "Connecting...".to_owned();
+                    self.send_request(WorkerRequest::Connect(self.layout));
+                }
+                if send.clicked() {
+                    self.busy = true;
+                    self.status = "Sending text...".to_owned();
+                    self.send_request(WorkerRequest::SendText(self.layout, self.text.clone()));
+                }
+                if clipboard.clicked() {
+                    self.busy = true;
+                    self.status = "Reading clipboard...".to_owned();
+                    self.send_request(WorkerRequest::SendClipboard(self.layout));
+                }
+            });
+
+            ui.separator();
+            ui.label(format!("Status: {}", self.status));
+        });
+    }
+}
+
+fn main() -> eframe::Result {
+    let options = eframe::NativeOptions::default();
+    eframe::run_native(
+        "bthid",
+        options,
+        Box::new(|cc| Ok(Box::new(BthidApp::new(cc)))),
+    )
+}

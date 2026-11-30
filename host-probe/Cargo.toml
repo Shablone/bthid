@@ -17,3 +17,8 @@ clap = { version = "4", features = ["derive"] }
 futures = "0.3"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
 uuid = "1"
+
+[target.'cfg(any(target_os = "linux", windows))'.dependencies.eframe]
+version = "0.37"
+default-features = false
+features = ["accesskit", "default_fonts", "glow", "wayland", "x11"]

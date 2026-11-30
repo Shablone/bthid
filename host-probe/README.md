@@ -60,3 +60,22 @@ cargo run --bin ble-probe -- US "test text"
 
 The Linux path is hardware-verified. Windows support is prepared in the same
 crate but has not yet been hardware-tested.
+
+## egui desktop shell
+
+The `bthid-gui` binary provides the first native desktop interface:
+
+- target layout selection between US and DE
+- multiline text input
+- send text
+- send clipboard text
+- connect/status feedback
+
+Run locally:
+
+```sh
+cargo run --bin bthid-gui
+```
+
+The Linux window launches successfully. Windows cross-compilation uses the
+glow renderer and is prepared but not hardware-verified.
