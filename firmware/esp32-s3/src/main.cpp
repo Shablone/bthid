@@ -7,6 +7,7 @@
 #include <USB.h>
 #include <USBHIDKeyboard.h>
 #include <USBHIDMouse.h>
+#include "esp32-hal-tinyusb.h"
 
 namespace {
 
@@ -250,7 +251,11 @@ class RxCallbacks : public BLECharacteristicCallbacks {
     }
 
     const std::string value = characteristic->getValue();
-    if (value == "SETDE") {
+    if (value == "ENTER_BOOTLOADER") {
+      notifyText("BOOTLOADER");
+      delay(50);
+      usb_persist_restart(RESTART_BOOTLOADER);
+    } else if (value == "SETDE") {
       targetLayout = TargetLayout::DE;
       notifyText("LAYOUT_DE");
     } else if (value == "SETUS") {
