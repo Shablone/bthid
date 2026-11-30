@@ -81,6 +81,10 @@ Hardware verification on 2026-11-30:
   for unsupported text.
 - A Rust `btleplug` client found `bthid-s3`, set DE layout, sent `rust ok`,
   and received `LAYOUT_DE` then `ACK_DE`.
+- The native Rust `bthid` CLI found `bthid-s3`, set DE, and sent text
+  `rust bthid cli` with `ACK_DE`.
+- The same CLI read a known Linux clipboard test string and sent it under US
+  layout with `ACK_US`.
 
 ## Legacy Leonardo/JDY-30 hardware
 
@@ -136,7 +140,7 @@ deferred because the existing Windows application is known to work.
 
 ## Next actions
 
-1. Add a native Rust application shell around the verified BLE probe.
+1. Add a desktop GUI or decide that a system-tray CLI shell is sufficient.
 2. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
 3. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.

@@ -30,6 +30,23 @@ cargo run -- COM5
 
 The Windows pairing and COM-port workflow has not yet been hardware-tested.
 
+## Native Rust CLI shell
+
+The `bthid` binary wraps the reusable `BthidConnection` library:
+
+```sh
+cargo run --bin bthid -- --layout de rust bthid cli
+cargo run --bin bthid -- --layout us --clipboard
+```
+
+It supports text arguments and clipboard text. The layout is selected once for
+the current Dongle session, and no Enter key is sent after text.
+
+Hardware verification on 2026-11-30:
+
+- Linux found `bthid-s3`, set DE, and received `ACK_DE` for `rust bthid cli`.
+- Linux set US and sent a known clipboard string; the Dongle returned `ACK_US`.
+
 ## ESP32-S3 BLE text probe
 
 The `ble-probe` binary uses the cross-platform `btleplug` crate. It scans for
