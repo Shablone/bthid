@@ -73,6 +73,8 @@ Hardware verification on 2026-11-30:
 - `SETDE` returned `LAYOUT_DE`; `TEXT:äöüß ÄÖÜ €` returned `ACK_DE`.
 - `TEXT:😀` returned `ERR_CHAR`, and the firmware did not emit an HID sequence
   for unsupported text.
+- A Rust `btleplug` client found `bthid-s3`, set DE layout, sent `rust ok`,
+  and received `LAYOUT_DE` then `ACK_DE`.
 
 ## Legacy Leonardo/JDY-30 hardware
 
@@ -128,7 +130,7 @@ deferred because the existing Windows application is known to work.
 
 ## Next actions
 
-1. Add a Rust BLE central probe for Linux and prepare Windows BLE support.
+1. Add a native Rust application shell around the verified BLE probe.
 2. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
 3. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.

@@ -9,3 +9,9 @@ tokio = { version = "1", features = ["io-util", "macros", "rt-multi-thread", "ti
 
 [target.'cfg(windows)'.dependencies]
 serialport = "4"
+
+[target.'cfg(any(target_os = "linux", windows))'.dependencies]
+btleplug = "0.11"
+futures = "0.3"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "time"] }
+uuid = "1"

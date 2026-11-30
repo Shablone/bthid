@@ -29,3 +29,17 @@ cargo run -- COM5
 ```
 
 The Windows pairing and COM-port workflow has not yet been hardware-tested.
+
+## ESP32-S3 BLE text probe
+
+The `ble-probe` binary uses the cross-platform `btleplug` crate. It scans for
+the `bthid-s3` BLE name, discovers its Nordic-UART-style GATT service, sets a
+volatile target layout, and sends an optional UTF-8 text command:
+
+```sh
+cargo run --bin ble-probe -- DE "rust ok"
+cargo run --bin ble-probe -- US "test text"
+```
+
+The Linux path is hardware-verified. Windows support is prepared in the same
+crate but has not yet been hardware-tested.
