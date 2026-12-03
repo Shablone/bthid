@@ -10,8 +10,8 @@ enum WorkerRequest {
     Connect(TargetLayout),
     SendText(TargetLayout, String),
     SendClipboard(TargetLayout),
-    SendKey(String),
-    SendCombo(Vec<String>, String),
+    SendKey(TargetLayout, String),
+    SendCombo(TargetLayout, Vec<String>, String),
 }
 
 enum WorkerResponse {
@@ -50,7 +50,17 @@ impl BthidApp {
                 let result = run_request(&runtime, &mut connection, &mut active_layout, request);
                 let message = match result {
                     Ok(message) => message,
-                    Err(error) => format!("Error: {error}"),
+                    Err(error) => {
+                        active_layout = None;
+                        if let Some(old_connection) = connection.take()
+                            && let Err(disconnect_error) =
+                                runtime.block_on(old_connection.disconnect())
+                        {
+                            format!("Error: {error}; disconnect failed: {disconnect_error}")
+                        } else {
+                            format!("Error: {error}")
+                        }
+                    }
                 };
                 let elapsed = started.elapsed();
                 let message = format!("{message} ({:.1}s)", elapsed.as_secs_f64());
@@ -70,8 +80,11 @@ impl BthidApp {
         }
     }
 
-    fn send_request(&self, request: WorkerRequest) {
-        let _ = self.request_tx.send(request);
+    fn send_request(&mut self, request: WorkerRequest) {
+        if self.request_tx.send(request).is_err() {
+            self.busy = false;
+            self.status = "Error: worker stopped".to_owned();
+        }
     }
 }
 
@@ -88,8 +101,8 @@ fn run_request(
             let mut clipboard = Clipboard::new()?;
             (*layout, Some(clipboard.get_text()?))
         }
-        WorkerRequest::SendKey(_) => (TargetLayout::Us, None),
-        WorkerRequest::SendCombo(_, _) => (TargetLayout::Us, None),
+        WorkerRequest::SendKey(layout, _) => (*layout, None),
+        WorkerRequest::SendCombo(layout, _, _) => (*layout, None),
     };
 
     if connection.is_none() {
@@ -99,22 +112,17 @@ fn run_request(
         ))?);
     }
 
-    let layout_result = match &text {
-        Some(_) => {
-            if *active_layout == Some(layout) {
-                format!("Layout: {}", layout.name())
-            } else {
-                let response = runtime.block_on(
-                    connection
-                        .as_ref()
-                        .expect("connection was created")
-                        .set_layout(layout),
-                )?;
-                *active_layout = Some(layout);
-                response
-            }
-        }
-        None => format!("Layout: {}", layout.name()),
+    let layout_result = if *active_layout == Some(layout) {
+        format!("Layout: {}", layout.name())
+    } else {
+        let response = runtime.block_on(
+            connection
+                .as_ref()
+                .expect("connection was created")
+                .set_layout(layout),
+        )?;
+        *active_layout = Some(layout);
+        response
     };
     let text_result = match text {
         Some(text) => runtime.block_on(
@@ -127,13 +135,13 @@ fn run_request(
     };
 
     let result = match request {
-        WorkerRequest::SendKey(name) => runtime.block_on(
+        WorkerRequest::SendKey(_, name) => runtime.block_on(
             connection
                 .as_ref()
                 .expect("connection was created")
                 .send_key(&name),
         )?,
-        WorkerRequest::SendCombo(modifiers, key) => {
+        WorkerRequest::SendCombo(_, modifiers, key) => {
             let modifier_refs: Vec<&str> = modifiers.iter().map(String::as_str).collect();
             runtime.block_on(
                 connection
@@ -185,10 +193,10 @@ impl eframe::App for BthidApp {
                     "LEFT",
                     "RIGHT",
                 ] {
-                    if ui.button(key).clicked() {
+                    if ui.add_enabled(!self.busy, egui::Button::new(key)).clicked() {
                         self.busy = true;
                         self.status = format!("Sending {key}...");
-                        self.send_request(WorkerRequest::SendKey(key.to_owned()));
+                        self.send_request(WorkerRequest::SendKey(self.layout, key.to_owned()));
                     }
                 }
             });
@@ -196,10 +204,13 @@ impl eframe::App for BthidApp {
             ui.horizontal_wrapped(|ui| {
                 for number in 1..=12 {
                     let key = format!("F{number}");
-                    if ui.button(&key).clicked() {
+                    if ui
+                        .add_enabled(!self.busy, egui::Button::new(&key))
+                        .clicked()
+                    {
                         self.busy = true;
                         self.status = format!("Sending {key}...");
-                        self.send_request(WorkerRequest::SendKey(key));
+                        self.send_request(WorkerRequest::SendKey(self.layout, key));
                     }
                 }
             });
@@ -213,7 +224,10 @@ impl eframe::App for BthidApp {
                     ("Win+R", vec!["WIN", "R"]),
                 ];
                 for (label, parts) in combinations {
-                    if ui.button(label).clicked() {
+                    if ui
+                        .add_enabled(!self.busy, egui::Button::new(label))
+                        .clicked()
+                    {
                         self.busy = true;
                         self.status = format!("Sending {label}...");
                         let key = parts.last().expect("combo has a key").to_string();
@@ -221,13 +235,13 @@ impl eframe::App for BthidApp {
                             .iter()
                             .map(|value| value.to_string())
                             .collect();
-                        self.send_request(WorkerRequest::SendCombo(modifiers, key));
+                        self.send_request(WorkerRequest::SendCombo(self.layout, modifiers, key));
                     }
                 }
             });
 
             ui.horizontal(|ui| {
-                let connect = ui.button("Connect");
+                let connect = ui.add_enabled(!self.busy, egui::Button::new("Connect"));
                 let send = ui.add_enabled(
                     !self.busy && !self.text.is_empty(),
                     egui::Button::new("Send text"),

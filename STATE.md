@@ -26,8 +26,8 @@
 
 ## Current ESP32-S3 hardware
 
-The board is attached at `/dev/ttyACM0` and identifies via USB as Espressif
-USB-JTAG/serial debug unit (`303a:1001`).
+The board previously appeared at `/dev/ttyACM0` as Espressif USB-JTAG/serial
+debug unit (`303a:1001`).
 
 Direct Espressif chip inspection reports:
 
@@ -44,10 +44,8 @@ The ESP32-S3 PlatformIO board profile is now customized in
 project is configured for 2 MB external-memory naming as `qio_qspi`. The exact
 GPIO pinout and on-board button pins still need board-specific verification.
 
-The ESP32-S3 smoke-test firmware now builds successfully. It initializes native
-USB HID and BLE GATT and answers only `PING` with `PONG`; it sends no HID input.
-The 4 MB profile reports 56,672 bytes RAM and 944,553 bytes flash used. The
-firmware was uploaded successfully.
+The initial ESP32-S3 smoke-test firmware initialized native USB HID and BLE
+GATT and answered `PING` with `PONG`; it sent no HID input.
 
 Hardware verification on 2026-11-29:
 
@@ -59,10 +57,8 @@ Hardware verification on 2026-11-29:
 - A Linux Bleak GATT client connected and wrote `PING` to the RX characteristic;
   the TX notification returned `PONG`.
 - The smoke-test firmware sent no HID key or mouse report.
-- The board's separately labeled `BAT` LED is a battery/charger status indicator,
-  not the GPIO-controlled RGB LED. Firmware code cannot disable it reliably;
-  its flashing is independent of BLE/HID and requires the board/charger
-  hardware circuit to be changed or disabled.
+- A separate LED is labeled `BAT`. Its circuitry and whether software can
+  control it have not been verified.
 
 Automatic repeat flashing was investigated on 2026-11-30. The Arduino
 `usb_persist_restart(RESTART_BOOTLOADER)` mechanism reopened `/dev/ttyACM0`,
@@ -85,6 +81,11 @@ Hardware verification on 2026-11-30:
   `rust bthid cli` with `ACK_DE`.
 - The same CLI read a known Linux clipboard test string and sent it under US
   layout with `ACK_US`.
+
+ACKs alone did not establish that all characters were visually correct.
+An experimental bootloader firmware may still be on the board; the later
+repository version was not confirmed flashed. KEY/COMBO is not yet flashed
+or hardware-tested. Do not send test keys until the target focus is safe.
 
 ## Legacy Leonardo/JDY-30 hardware
 
@@ -128,15 +129,21 @@ sessions also became intermittent; recheck after a clean device reconnect.
 
 ## Host probe
 
-The PING-only Rust utility is in `host-probe/`. It uses `bluer` direct RFCOMM
+The legacy PING-only Rust utility is in `host-probe/`. It uses `bluer` direct RFCOMM
 sockets on Linux and `serialport` for a paired COM port on Windows. The Linux
 probe passed against the connected board and reported the initial `ERR` line
 before succeeding on `PONG`. It has no keyboard or mouse commands. Unit tests
 passed, and the Windows target cross-compiles successfully.
 
-Run unit tests with `cargo test` from `host-probe/`. The Windows target
-cross-compiles successfully; hardware testing of that path is intentionally
-deferred because the existing Windows application is known to work.
+The host directory also contains the BLE library, CLI, and egui GUI. Run unit
+tests with `cargo test` from `host-probe/`. The Windows target cross-compiles
+successfully; hardware testing of that path is deferred.
+
+The KEY/COMBO parser was checked locally with `g++ -std=c++11 -Wall -Wextra
+-Werror test/key_commands_test.cpp -o /tmp/bthid-key-commands-test` followed
+by running the binary from `firmware/esp32-s3/`. The firmware builds with
+`pio run`. The host passed `cargo test` and `cargo check --target
+x86_64-pc-windows-gnu --bins`. These checks do not replace USB/BLE tests.
 
 ## Next actions
 

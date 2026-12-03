@@ -13,6 +13,15 @@ pub const RX_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400002_B5A3_F393_E0
 pub const TX_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400003_B5A3_F393_E0A9_E50E24DCCA9E);
 pub const SERVICE_UUID: Uuid = Uuid::from_u128(0x6E400001_B5A3_F393_E0A9_E50E24DCCA9E);
 
+fn validate_response(value: &[u8], expected: &[&str]) -> Result<String, Box<dyn Error>> {
+    let response = std::str::from_utf8(value)?;
+    if expected.contains(&response) {
+        Ok(response.to_owned())
+    } else {
+        Err(format!("Unexpected device response: {response}").into())
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TargetLayout {
     Us,
@@ -101,7 +110,13 @@ impl BthidConnection {
         let response = timeout(Duration::from_secs(3), notifications.next())
             .await?
             .ok_or("No layout response")?;
-        Ok(String::from_utf8_lossy(&response.value).into_owned())
+        validate_response(
+            &response.value,
+            &[match layout {
+                TargetLayout::Us => "LAYOUT_US",
+                TargetLayout::De => "LAYOUT_DE",
+            }],
+        )
     }
 
     pub async fn send_text(&self, text: &str) -> Result<String, Box<dyn Error>> {
@@ -117,7 +132,7 @@ impl BthidConnection {
         let response = timeout(Duration::from_secs(5), notifications.next())
             .await?
             .ok_or("No text response")?;
-        Ok(String::from_utf8_lossy(&response.value).into_owned())
+        validate_response(&response.value, &["ACK_US", "ACK_DE"])
     }
 
     pub async fn send_key(&self, name: &str) -> Result<String, Box<dyn Error>> {
@@ -130,7 +145,7 @@ impl BthidConnection {
         let response = timeout(Duration::from_secs(3), notifications.next())
             .await?
             .ok_or("No key response")?;
-        Ok(String::from_utf8_lossy(&response.value).into_owned())
+        validate_response(&response.value, &["ACK_KEY"])
     }
 
     pub async fn send_combo(
@@ -152,11 +167,27 @@ impl BthidConnection {
         let response = timeout(Duration::from_secs(3), notifications.next())
             .await?
             .ok_or("No combo response")?;
-        Ok(String::from_utf8_lossy(&response.value).into_owned())
+        validate_response(&response.value, &["ACK_COMBO"])
     }
 
     pub async fn disconnect(&self) -> Result<(), Box<dyn Error>> {
         self.peripheral.disconnect().await?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_response;
+
+    #[test]
+    fn response_must_match_expected_acknowledgement() {
+        assert_eq!(
+            validate_response(b"ACK_KEY", &["ACK_KEY"]).unwrap(),
+            "ACK_KEY"
+        );
+        assert!(validate_response(b"ERR_KEY", &["ACK_KEY"]).is_err());
+        assert!(validate_response(b"ACK_COMBO", &["ACK_KEY"]).is_err());
+        assert!(validate_response(&[0xff], &["ACK_KEY"]).is_err());
     }
 }

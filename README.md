@@ -44,7 +44,9 @@ steps rather than all at once.
 - [Protocol draft](docs/protocol.md) describes the logical device contract; wire
   framing is not decided yet.
 - [Current state](STATE.md) is the concise handoff/checkpoint for ongoing work.
-- [Rust host probe](host-probe/README.md) validates SPP with `PING`/`PONG` only;
-  it does not send HID input.
+- [Rust host tools](host-probe/README.md) include the BLE controller and the
+  legacy SPP probe.
 
-No feature-bearing firmware or full desktop controller has been implemented yet.
+Text input and an initial desktop controller are implemented. Special keys and
+combinations are implemented but still await hardware testing; mouse input and
+reliable long-text transfer remain to be implemented.
