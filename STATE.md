@@ -194,9 +194,9 @@ fully reliable.
 The first mouse implementation adds relative movement, vertical wheel and
 left/right click commands plus an opt-in GUI area. The firmware builds and its
 mouse parser passes native Address-/UndefinedBehaviorSanitizer tests; the host
-passes `cargo test` and Windows cross-compilation. The new firmware has not yet
-been flashed, and mouse behavior, latency and BIOS/UEFI support have not been
-hardware-tested.
+passes `cargo test` and Windows cross-compilation. The firmware was flashed
+and hash-verified on 2026-12-03. Mouse behavior, latency and BIOS/UEFI support
+have not been hardware-tested.
 
 ## Next actions
 
