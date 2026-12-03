@@ -86,8 +86,16 @@ ACKs alone did not establish that all characters were visually correct.
 The corrected KEY/COMBO firmware was uploaded and hash-verified after manually
 entering the bootloader. After a manual RESET, USB keyboard and mouse devices
 enumerated, and the BLE probe received `LAYOUT_US` without sending HID input.
-KEY/COMBO output is still not hardware-tested. Do not send test keys until the
-target focus is safe.
+On 2026-12-03, the user confirmed these USB/BLE tests in a Linux text editor:
+
+- Text `alpha beta` followed by Ctrl+A selected the entire text.
+- End followed by Ctrl+Shift+Left selected `beta`.
+- With matching DE and US target layouts, the Y and Z keys typed `yz` and
+  Ctrl+Z undid the last text input.
+
+These are focused checks, not a validation of all keys, combinations,
+characters, platforms, or BIOS/UEFI. F-keys and system combinations remain
+untested. Do not send test keys until the target focus is safe.
 
 ## Legacy Leonardo/JDY-30 hardware
 
@@ -149,7 +157,7 @@ x86_64-pc-windows-gnu --bins`. These checks do not replace USB/BLE tests.
 
 ## Next actions
 
-1. Hardware-test KEY/COMBO firmware commands with a safe target focus.
+1. Extend safe hardware tests for KEY/COMBO, including F-keys.
 2. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
