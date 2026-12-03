@@ -97,9 +97,15 @@ These are focused checks, not a validation of all keys, combinations,
 characters, platforms, or BIOS/UEFI. F-keys and system combinations remain
 untested. Do not send test keys until the target focus is safe.
 
-The newer source prevalidates text and corrects German `<`, `>` and `|` HID
-usages; it has been built and unit-tested but has not yet been flashed or
-hardware-tested. The previous firmware remains on the board until the upload.
+The text-validation firmware was flashed and hash-verified on 2026-12-03.
+After a manual RESET, USB HID enumerated and BLE returned `LAYOUT_DE`. In a
+Linux text editor, the user confirmed:
+
+- DE text `< > | äöü €` appeared as expected.
+- DE text `probe 😀` returned `ERR_CHAR` without typing a prefix.
+- US text `Yz < > | @` appeared as expected.
+
+Other text characters, layout variants, and target systems remain unverified.
 
 ## Legacy Leonardo/JDY-30 hardware
 
@@ -166,13 +172,12 @@ The text mapping test was run from `firmware/esp32-s3/` with
 
 ## Next actions
 
-1. Flash and safely test text rejection and German `<`, `>` and `|` mapping.
-2. Extend safe hardware tests for KEY/COMBO, including F-keys.
-3. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
-4. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
+1. Extend safe hardware tests for KEY/COMBO, including F-keys.
+2. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
+3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
-5. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
-6. Test the Rust Windows BLE client later.
+4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
+5. Test the Rust Windows BLE client later.
 
 ## Open risks and decisions
 
