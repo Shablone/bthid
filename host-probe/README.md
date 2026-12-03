@@ -73,6 +73,7 @@ The `bthid-gui` binary provides the first native desktop interface:
 - navigation keys
 - F1 through F12
 - Ctrl+Alt+Delete, Alt+Tab, Alt+F4 and Win+R
+- opt-in mouse area for relative movement, left/right clicks and vertical scroll
 
 Run locally:
 
@@ -90,3 +91,17 @@ the target processed the USB input. Discovery ends when the Dongle is found,
 with a four-second maximum search wait; an already connected Dongle can be
 reused. Connection and layout setup may take additional time. Discovery and
 latency have been tested on Linux but not yet on Windows.
+
+Connect, then enable mouse control and move the local pointer inside the mouse
+area. Movement is relative; leave and re-enter the area to reposition the local
+pointer without moving the target. Clicks are sent on release inside the area.
+There is no drag or middle-click support. Disabling mouse control clears queued
+events, but a command already being sent may still reach the target. The queue
+combines adjacent movement and stops mouse control with an error if it falls
+too far behind. BLE/USB latency, movement sensitivity, scrolling and BIOS/UEFI
+compatibility have not yet been verified on hardware. The mouse feature needs
+the updated firmware.
+
+Use a separate controller and target computer: if the Dongle is connected to
+the controller's own USB port, forwarded mouse movement can feed back into the
+GUI and cause unintended movement or clicks.

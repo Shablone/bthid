@@ -23,6 +23,9 @@
 - Deliver all required features in stages; leave the legacy projects untouched.
 - Keep commits in the `bthid` repository and do not push to a remote.
 - Project files may be maintained in English.
+- Start mouse support with an opt-in live GUI area for relative movement,
+  left/right clicks and scrolling; defer dragging and middle-click. Desktop
+  and BIOS/UEFI are intended targets.
 
 ## Current ESP32-S3 hardware
 
@@ -187,6 +190,13 @@ During both the baseline and updated repeated-connect measurements, the
 D-Bus match, although the test process and measured actions completed. This
 needs separate investigation; it is not evidence that repeated reconnects are
 fully reliable.
+
+The first mouse implementation adds relative movement, vertical wheel and
+left/right click commands plus an opt-in GUI area. The firmware builds and its
+mouse parser passes native Address-/UndefinedBehaviorSanitizer tests; the host
+passes `cargo test` and Windows cross-compilation. The new firmware has not yet
+been flashed, and mouse behavior, latency and BIOS/UEFI support have not been
+hardware-tested.
 
 ## Next actions
 

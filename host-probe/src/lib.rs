@@ -56,6 +56,26 @@ pub enum TargetLayout {
     De,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MouseAction {
+    Move { x: i8, y: i8, wheel: i8 },
+    LeftClick,
+    RightClick,
+}
+
+impl MouseAction {
+    fn command(self) -> Result<String, Box<dyn Error>> {
+        match self {
+            Self::Move { x, y, wheel } if x != i8::MIN && y != i8::MIN && wheel != i8::MIN => {
+                Ok(format!("M:{x},{y},{wheel}"))
+            }
+            Self::Move { .. } => Err("Mouse values must be between -127 and 127".into()),
+            Self::LeftClick => Ok("CLICK:L".to_owned()),
+            Self::RightClick => Ok("CLICK:R".to_owned()),
+        }
+    }
+}
+
 impl TargetLayout {
     pub fn command(self) -> &'static [u8] {
         match self {
@@ -240,6 +260,19 @@ impl BthidConnection {
         validate_response(&response.value, &["ACK_COMBO"])
     }
 
+    pub async fn send_mouse(&self, action: MouseAction) -> Result<String, Box<dyn Error>> {
+        let command = action.command()?;
+        self.peripheral.subscribe(&self.tx).await?;
+        let mut notifications = self.peripheral.notifications().await?;
+        self.peripheral
+            .write(&self.rx, command.as_bytes(), WriteType::WithResponse)
+            .await?;
+        let response = timeout(Duration::from_secs(3), notifications.next())
+            .await?
+            .ok_or("No mouse response")?;
+        validate_response(&response.value, &["ACK_MOUSE"])
+    }
+
     pub async fn disconnect(&self) -> Result<(), Box<dyn Error>> {
         self.peripheral.disconnect().await?;
         Ok(())
@@ -248,10 +281,35 @@ impl BthidConnection {
 
 #[cfg(test)]
 mod tests {
-    use super::{discard_ready_events, validate_response, wait_for_match};
+    use super::{MouseAction, discard_ready_events, validate_response, wait_for_match};
     use futures::{StreamExt, channel::mpsc, stream};
     use std::error::Error;
     use std::time::{Duration, Instant};
+
+    #[test]
+    fn mouse_commands_encode_values_and_reject_out_of_range() {
+        assert_eq!(
+            MouseAction::Move {
+                x: -127,
+                y: 127,
+                wheel: 1
+            }
+            .command()
+            .unwrap(),
+            "M:-127,127,1"
+        );
+        assert_eq!(MouseAction::LeftClick.command().unwrap(), "CLICK:L");
+        assert_eq!(MouseAction::RightClick.command().unwrap(), "CLICK:R");
+        assert!(
+            MouseAction::Move {
+                x: -128,
+                y: 0,
+                wheel: 0
+            }
+            .command()
+            .is_err()
+        );
+    }
 
     #[test]
     fn response_must_match_expected_acknowledgement() {
