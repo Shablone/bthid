@@ -7,6 +7,7 @@
 #include <USB.h>
 #include <USBHIDKeyboard.h>
 #include <USBHIDMouse.h>
+#include "mouse_commands.h"
 #include "text_keys.h"
 
 namespace {
@@ -43,6 +44,23 @@ void sendKeyCommand(const std::string &payload) {
   Keyboard.releaseAll();
   delay(10);
   notifyText(payload.compare(0, 4, "KEY:") == 0 ? "ACK_KEY" : "ACK_COMBO");
+}
+
+void sendMouseCommand(const std::string &payload) {
+  MouseCommand command{};
+  if (!parseMouseCommand(payload, command)) {
+    notifyText("ERR_MOUSE");
+    return;
+  }
+  if (command.kind == MouseCommand::Kind::Move) {
+    Mouse.move(command.x, command.y, command.wheel);
+  } else {
+    const uint8_t button = command.kind == MouseCommand::Kind::LeftClick ? MOUSE_LEFT : MOUSE_RIGHT;
+    Mouse.press(button);
+    delay(10);
+    Mouse.release(button);
+  }
+  notifyText("ACK_MOUSE");
 }
 
 void pressAndRelease(const HidKeys &keys) {
@@ -87,6 +105,7 @@ class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer *) override {}
 
   void onDisconnect(BLEServer *server) override {
+    Mouse.release(MOUSE_ALL);
     server->getAdvertising()->start();
   }
 };
@@ -110,6 +129,8 @@ class RxCallbacks : public BLECharacteristicCallbacks {
       sendKeyCommand(value);
     } else if (value.rfind("COMBO:", 0) == 0) {
       sendKeyCommand(value);
+    } else if (value.rfind("M:", 0) == 0 || value.rfind("CLICK:", 0) == 0) {
+      sendMouseCommand(value);
     } else if (value == "PING") {
       txCharacteristic->setValue(std::string("PONG"));
       txCharacteristic->notify();

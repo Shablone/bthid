@@ -40,6 +40,19 @@ the full combination, then a release report. The USB library does not expose
 the send result through this interface, so an ACK does not prove that the
 target received or accepted the report.
 
+The first mouse commands are:
+
+- `M:<x>,<y>,<wheel>` sends one relative movement and vertical wheel report.
+  Each value is an integer from -127 through 127. Positive X moves right,
+  positive Y moves down, and positive wheel scrolls up.
+- `CLICK:L` and `CLICK:R` press and release the left or right button.
+
+Valid commands return `ACK_MOUSE`; malformed mouse commands return `ERR_MOUSE`.
+Mouse buttons are released after a click and on BLE disconnect. The USB mouse
+API does not expose report delivery, so an ACK does not prove that the target
+processed the movement or click. Held buttons, dragging, and horizontal
+scrolling are not implemented.
+
 The firmware validates a complete text command before typing it. An
 unsupported or incomplete UTF-8 character produces `ERR_CHAR` without typing
 any of that command. This does not make USB delivery atomic: a disconnect or
