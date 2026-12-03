@@ -21,7 +21,8 @@ session setting:
 Special-key commands use layout-independent names:
 
 - `KEY:ENTER`, `KEY:TAB`, `KEY:ESC`, `KEY:BACKSPACE`, `KEY:DELETE`,
-  `KEY:HOME`, `KEY:END`, `KEY:UP`, `KEY:DOWN`, `KEY:LEFT`, `KEY:RIGHT`
+  `KEY:HOME`, `KEY:END`, `KEY:UP`, `KEY:DOWN`, `KEY:LEFT`, `KEY:RIGHT`,
+  `KEY:WIN` (left Windows/GUI modifier)
 - `KEY:F1` through `KEY:F12`
 
 Combinations are sent as one atomic press/release operation:
@@ -64,6 +65,9 @@ connection. It may use a UI default, but the user can change it for the next
 target PC at any time. The Dongle does not persist this setting across reboots.
 
 One BLE write is one complete command. There is no automatic Enter after text.
+Text line breaks (`LF`, `CRLF`, or standalone `CR`) each send one Enter key,
+including a trailing line break. Enter may submit a form or run a command on
+the target.
 Unsupported UTF-8 characters return an explicit `ERR_CHAR` notification.
 `PING` and `PONG` remain in the smoke-test firmware.
 

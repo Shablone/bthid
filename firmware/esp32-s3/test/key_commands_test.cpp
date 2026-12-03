@@ -5,6 +5,10 @@
 
 int main() {
   KeyCommand command;
+  assert(parseKeyCommand("KEY:WIN", TargetLayout::US, command) == nullptr);
+  assert(command.key == 0 && command.modifiers == 0x08);
+  assert(parseKeyCommand("KEY:WIN", TargetLayout::DE, command) == nullptr);
+  assert(command.key == 0 && command.modifiers == 0x08);
   assert(parseKeyCommand("KEY:F1", TargetLayout::US, command) == nullptr);
   assert(command.key == 0x3A && command.modifiers == 0);
   assert(parseKeyCommand("KEY:F12", TargetLayout::US, command) == nullptr);

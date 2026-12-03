@@ -40,7 +40,8 @@ cargo run --bin bthid -- --layout us --clipboard
 ```
 
 It supports text arguments and clipboard text. The layout is selected once for
-the current Dongle session, and no Enter key is sent after text.
+the current Dongle session. Line breaks (LF, CRLF or CR) send Enter; a trailing
+line break sends Enter too, but no additional Enter is appended.
 
 Hardware verification on 2026-11-30:
 
@@ -71,6 +72,7 @@ The `bthid-gui` binary provides the first native desktop interface:
 - send clipboard text
 - connect/status feedback
 - navigation keys
+- Windows key
 - F1 through F12
 - Ctrl+Alt+Delete, Alt+Tab, Alt+F4 and Win+R
 - opt-in mouse area for relative movement, left/right clicks and vertical scroll

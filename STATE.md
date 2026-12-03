@@ -200,6 +200,11 @@ reported that movement, left/right clicks and scrolling seemed to work and
 latency was good. The same BlueZ D-Bus match-removal panic appeared twice.
 BIOS/UEFI and Windows mouse behavior remain unverified.
 
+The GUI now has a standalone Windows-key button, and text line breaks send
+Enter (LF, CRLF and CR). Native firmware tests, the firmware build, host tests
+and Windows cross-compilation passed. These changes have not yet been flashed
+or hardware-tested; a trailing line break also sends Enter.
+
 ## Next actions
 
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.

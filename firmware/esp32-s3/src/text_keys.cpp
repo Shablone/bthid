@@ -138,6 +138,13 @@ bool nextTextKey(const std::string &text, size_t &position, TargetLayout layout,
                  HidKeys &keys) {
   if (position >= text.size()) return false;
   keys = HidKeys{};
+  if (text[position] == '\r' || text[position] == '\n') {
+    if (text[position++] == '\r' && position < text.size() && text[position] == '\n') {
+      ++position;
+    }
+    keys.key = 0x28;
+    return true;
+  }
   if (static_cast<uint8_t>(text[position]) >= 0x80) {
     return layout == TargetLayout::DE && deUnicodeKeys(text, position, keys);
   }

@@ -62,6 +62,10 @@ inline const char *parseKeyCommand(const std::string &payload, TargetLayout layo
                                    KeyCommand &command) {
   command = KeyCommand{};
   if (payload.compare(0, 4, "KEY:") == 0) {
+    if (payload == "KEY:WIN") {
+      command.modifiers = modifierMask("WIN");
+      return nullptr;
+    }
     return parseKeyName(payload.substr(4), layout, command.key) ? nullptr : "ERR_KEY";
   }
   if (payload.compare(0, 6, "COMBO:") != 0) return "ERR_COMMAND";

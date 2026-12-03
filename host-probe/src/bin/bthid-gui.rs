@@ -310,10 +310,12 @@ impl eframe::App for BthidApp {
             });
 
             ui.text_edit_multiline(&mut self.text);
+            ui.label("Line breaks send Enter, including a trailing line break.");
 
             ui.label("Special keys:");
             ui.horizontal_wrapped(|ui| {
                 for key in [
+                    "WIN",
                     "ENTER",
                     "TAB",
                     "ESC",
