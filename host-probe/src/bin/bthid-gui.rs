@@ -28,9 +28,10 @@ struct BthidApp {
 }
 
 impl BthidApp {
-    fn new(_cc: &eframe::CreationContext<'_>) -> Self {
+    fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let (request_tx, request_rx) = mpsc::channel();
         let (response_tx, response_rx) = mpsc::channel();
+        let egui_ctx = cc.egui_ctx.clone();
 
         thread::spawn(move || {
             let runtime = match tokio::runtime::Runtime::new() {
@@ -39,6 +40,7 @@ impl BthidApp {
                     let _ = response_tx.send(WorkerResponse::Status(format!(
                         "Error: failed to create async runtime: {error}"
                     )));
+                    egui_ctx.request_repaint();
                     return;
                 }
             };
@@ -67,6 +69,7 @@ impl BthidApp {
                 if response_tx.send(WorkerResponse::Status(message)).is_err() {
                     break;
                 }
+                egui_ctx.request_repaint();
             }
         });
 

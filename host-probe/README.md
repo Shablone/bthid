@@ -85,5 +85,8 @@ glow renderer and is prepared but not hardware-verified.
 
 The worker keeps a BLE connection open after the first successful action.
 The layout is sent on the first action and whenever the selection changes.
-Status messages include the elapsed time for actions. Special keys and
-combinations have not yet been hardware-tested.
+Status messages include worker elapsed time for actions, not confirmation that
+the target processed the USB input. Discovery ends when the Dongle is found,
+with a four-second maximum search wait; an already connected Dongle can be
+reused. Connection and layout setup may take additional time. Discovery and
+latency have been tested on Linux but not yet on Windows.

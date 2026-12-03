@@ -171,10 +171,27 @@ The text mapping test was run from `firmware/esp32-s3/` with
 /tmp/bthid-text-keys-test` and then running the binary; `pio run` and
 `cargo test` also passed after the text changes.
 
+On 2026-12-03, Linux BLE latency was measured using the same library as the
+GUI. Across three explicit disconnect/reconnect cycles, connection plus layout
+took 5.005–5.916 s with the fixed four-second scan, then 1.111–1.985 s with
+event-driven discovery. Three short text sends per connection took 0.134–0.136 s
+before and 0.135 s after. These are local samples, not target USB-processing
+latency or Windows results. In the actual GUI the user observed 1.1 s for a
+new connection and 0.1 s for text. After closing and reopening the GUI, a
+still-connected Dongle was reused in 0.2 s. With the Dongle unplugged, a
+cached disconnected device timed out without leaving discovery running; it
+was found again after reconnecting.
+
+During both the baseline and updated repeated-connect measurements, the
+`bluez-async` 0.8.2 dependency logged a Tokio worker panic while removing a
+D-Bus match, although the test process and measured actions completed. This
+needs separate investigation; it is not evidence that repeated reconnects are
+fully reliable.
+
 ## Next actions
 
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
-2. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
+2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
 4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
