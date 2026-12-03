@@ -92,10 +92,11 @@ On 2026-12-03, the user confirmed these USB/BLE tests in a Linux text editor:
 - End followed by Ctrl+Shift+Left selected `beta`.
 - With matching DE and US target layouts, the Y and Z keys typed `yz` and
   Ctrl+Z undid the last text input.
+- F2 started renaming the selected file in the Linux file manager.
 
 These are focused checks, not a validation of all keys, combinations,
-characters, platforms, or BIOS/UEFI. F-keys and system combinations remain
-untested. Do not send test keys until the target focus is safe.
+characters, platforms, or BIOS/UEFI. Other F-keys and system combinations
+remain untested. Do not send test keys until the target focus is safe.
 
 The text-validation firmware was flashed and hash-verified on 2026-12-03.
 After a manual RESET, USB HID enumerated and BLE returned `LAYOUT_DE`. In a
@@ -172,7 +173,7 @@ The text mapping test was run from `firmware/esp32-s3/` with
 
 ## Next actions
 
-1. Extend safe hardware tests for KEY/COMBO, including F-keys.
+1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
