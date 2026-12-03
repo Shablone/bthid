@@ -83,9 +83,11 @@ Hardware verification on 2026-11-30:
   layout with `ACK_US`.
 
 ACKs alone did not establish that all characters were visually correct.
-An experimental bootloader firmware may still be on the board; the later
-repository version was not confirmed flashed. KEY/COMBO is not yet flashed
-or hardware-tested. Do not send test keys until the target focus is safe.
+The corrected KEY/COMBO firmware was uploaded and hash-verified after manually
+entering the bootloader. After a manual RESET, USB keyboard and mouse devices
+enumerated, and the BLE probe received `LAYOUT_US` without sending HID input.
+KEY/COMBO output is still not hardware-tested. Do not send test keys until the
+target focus is safe.
 
 ## Legacy Leonardo/JDY-30 hardware
 
@@ -147,7 +149,7 @@ x86_64-pc-windows-gnu --bins`. These checks do not replace USB/BLE tests.
 
 ## Next actions
 
-1. Flash and hardware-test KEY/COMBO firmware commands.
+1. Hardware-test KEY/COMBO firmware commands with a safe target focus.
 2. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
