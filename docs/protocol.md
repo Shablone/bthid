@@ -18,7 +18,7 @@ session setting:
 - `SETDE` selects German.
 - `TEXT:<text>` types text using the currently selected layout.
 
-Special-key commands are layout-independent HID key names:
+Special-key commands use layout-independent names:
 
 - `KEY:ENTER`, `KEY:TAB`, `KEY:ESC`, `KEY:BACKSPACE`, `KEY:DELETE`,
   `KEY:HOME`, `KEY:END`, `KEY:UP`, `KEY:DOWN`, `KEY:LEFT`, `KEY:RIGHT`
@@ -31,8 +31,18 @@ Combinations are sent as one atomic press/release operation:
 - `COMBO:ALT+F4`
 - `COMBO:WIN+R`
 
-The modifier names are `CTRL`, `SHIFT`, `ALT`, `ALTGR`, `WIN`; key names use
-the same special-key names or letter names `A` through `Z`.
+The modifier names are `CTRL`, `SHIFT`, `ALT`, `ALTGR`, `WIN`; key names also
+include letters `A` through `Z` and digits `0` through `9`. Letters identify
+the labelled key in the selected target layout (in particular, DE swaps Y and
+Z); they do not imply Shift. A combination requires at least one modifier.
+F13 and higher are not supported. The firmware sends one HID report containing
+the full combination, then a release report. The USB library does not expose
+the send result through this interface, so an ACK does not prove that the
+target received or accepted the report.
+
+The current text implementation does not prevalidate the entire message:
+an `ERR_CHAR` may follow a partially typed prefix. Some characters and
+transport length limits still need hardware verification.
 
 The controller sends the chosen layout as part of the first active session
 connection. It may use a UI default, but the user can change it for the next
