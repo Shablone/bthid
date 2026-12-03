@@ -1,11 +1,13 @@
 use btleplug::api::{
-    Central as _, Manager as _, Peripheral as _, PeripheralProperties, ScanFilter, WriteType,
+    Central as _, CentralEvent, Manager as _, Peripheral as _, PeripheralProperties, ScanFilter,
+    WriteType,
 };
 use btleplug::platform::{Manager, Peripheral};
-use futures::StreamExt;
+use futures::{FutureExt, Stream, StreamExt};
 use std::error::Error;
+use std::future::Future;
 use std::time::Duration;
-use tokio::time::{sleep, timeout};
+use tokio::time::timeout;
 use uuid::Uuid;
 
 pub const DEFAULT_DEVICE_NAME: &str = "bthid-s3";
@@ -20,6 +22,32 @@ fn validate_response(value: &[u8], expected: &[&str]) -> Result<String, Box<dyn 
     } else {
         Err(format!("Unexpected device response: {response}").into())
     }
+}
+
+fn discard_ready_events<S: Stream + Unpin>(events: &mut S) {
+    while matches!(events.next().now_or_never(), Some(Some(_))) {}
+}
+
+async fn wait_for_match<S, F, Fut, T>(
+    events: &mut S,
+    scan_timeout: Duration,
+    mut resolve: F,
+) -> Result<T, Box<dyn Error>>
+where
+    S: Stream + Unpin,
+    F: FnMut(S::Item) -> Fut,
+    Fut: Future<Output = Result<Option<T>, Box<dyn Error>>>,
+{
+    timeout(scan_timeout, async {
+        while let Some(event) = events.next().await {
+            if let Some(found) = resolve(event).await? {
+                return Ok(found);
+            }
+        }
+        Err("BLE discovery event stream ended".into())
+    })
+    .await
+    .map_err(|_| "BLE device not found before scan timeout")?
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -59,22 +87,64 @@ impl BthidConnection {
         let adapters = manager.adapters().await?;
         let central = adapters.into_iter().next().ok_or("No BLE adapter found")?;
 
-        central.start_scan(ScanFilter::default()).await?;
-        sleep(scan_timeout).await;
-        central.stop_scan().await?;
-
-        let mut matched = None;
         for candidate in central.peripherals().await? {
             if let Some(properties) = candidate.properties().await?
                 && Self::advertised_name(&properties) == Some(device_name)
+                && candidate.is_connected().await?
             {
-                matched = Some(candidate);
-                break;
+                return Self::from_peripheral(candidate).await;
             }
         }
-        let peripheral = matched.ok_or("bthid-s3 BLE device not found")?;
 
-        peripheral.connect().await?;
+        let mut events = central.events().await?;
+        // BlueZ also reports cached devices as discovered when the stream opens.
+        discard_ready_events(&mut events);
+
+        central.start_scan(ScanFilter::default()).await?;
+        let search = wait_for_match(&mut events, scan_timeout, |event| {
+            let central = central.clone();
+            async move {
+                let id = match event {
+                    CentralEvent::DeviceDiscovered(id)
+                    | CentralEvent::DeviceUpdated(id)
+                    | CentralEvent::ManufacturerDataAdvertisement { id, .. }
+                    | CentralEvent::ServiceDataAdvertisement { id, .. }
+                    | CentralEvent::ServicesAdvertisement { id, .. } => id,
+                    _ => return Ok(None),
+                };
+                let candidate = match central.peripheral(&id).await {
+                    Ok(candidate) => candidate,
+                    Err(btleplug::Error::DeviceNotFound) => return Ok(None),
+                    Err(error) => return Err(error.into()),
+                };
+                let properties = candidate.properties().await?;
+                Ok(properties
+                    .as_ref()
+                    .filter(|properties| Self::advertised_name(properties) == Some(device_name))
+                    .map(|_| candidate))
+            }
+        })
+        .await;
+        let stop_result = central.stop_scan().await;
+        let peripheral = match (search, stop_result) {
+            (Ok(peripheral), Ok(())) => peripheral,
+            (Err(error), Ok(())) => return Err(error),
+            (Ok(_), Err(error)) => return Err(error.into()),
+            (Err(search_error), Err(stop_error)) => {
+                return Err(
+                    format!("{search_error}; failed to stop BLE scan: {stop_error}").into(),
+                );
+            }
+        };
+        drop(events);
+
+        if !peripheral.is_connected().await? {
+            peripheral.connect().await?;
+        }
+        Self::from_peripheral(peripheral).await
+    }
+
+    async fn from_peripheral(peripheral: Peripheral) -> Result<Self, Box<dyn Error>> {
         peripheral.discover_services().await?;
 
         let rx = peripheral
@@ -178,7 +248,10 @@ impl BthidConnection {
 
 #[cfg(test)]
 mod tests {
-    use super::validate_response;
+    use super::{discard_ready_events, validate_response, wait_for_match};
+    use futures::{StreamExt, channel::mpsc, stream};
+    use std::error::Error;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn response_must_match_expected_acknowledgement() {
@@ -189,5 +262,59 @@ mod tests {
         assert!(validate_response(b"ERR_KEY", &["ACK_KEY"]).is_err());
         assert!(validate_response(b"ACK_COMBO", &["ACK_KEY"]).is_err());
         assert!(validate_response(&[0xff], &["ACK_KEY"]).is_err());
+    }
+
+    #[tokio::test]
+    async fn discovery_returns_as_soon_as_a_matching_event_arrives() {
+        let mut events = stream::iter(["other", "target"]).chain(stream::pending());
+        let started = Instant::now();
+        let found = wait_for_match(&mut events, Duration::from_secs(2), |name| async move {
+            Ok::<_, Box<dyn Error>>((name == "target").then_some(name))
+        })
+        .await
+        .unwrap();
+        assert_eq!(found, "target");
+        assert!(started.elapsed() < Duration::from_secs(1));
+    }
+
+    #[tokio::test]
+    async fn discovery_discards_cached_events_but_accepts_later_events() {
+        let (sender, mut events) = mpsc::unbounded();
+        sender.unbounded_send("cached").unwrap();
+        discard_ready_events(&mut events);
+        sender.unbounded_send("fresh").unwrap();
+        let found = wait_for_match(&mut events, Duration::from_secs(1), |name| async move {
+            Ok::<_, Box<dyn Error>>(Some(name))
+        })
+        .await
+        .unwrap();
+        assert_eq!(found, "fresh");
+    }
+
+    #[tokio::test]
+    async fn discovery_times_out_when_no_matching_event_arrives() {
+        let mut events = stream::iter(["other"]).chain(stream::pending());
+        let result = wait_for_match(&mut events, Duration::from_millis(30), |_| async {
+            Ok::<Option<()>, Box<dyn Error>>(None)
+        })
+        .await;
+        assert!(result.unwrap_err().to_string().contains("scan timeout"));
+    }
+
+    #[tokio::test]
+    async fn discovery_reports_stream_closure_and_lookup_errors() {
+        let mut closed = stream::empty::<()>();
+        let result = wait_for_match(&mut closed, Duration::from_secs(1), |_| async {
+            Ok::<Option<()>, Box<dyn Error>>(None)
+        })
+        .await;
+        assert!(result.unwrap_err().to_string().contains("stream ended"));
+
+        let mut events = stream::iter([()]);
+        let result = wait_for_match(&mut events, Duration::from_secs(1), |_| async {
+            Err::<Option<()>, Box<dyn Error>>("lookup failed".into())
+        })
+        .await;
+        assert!(result.unwrap_err().to_string().contains("lookup failed"));
     }
 }
