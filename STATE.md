@@ -195,8 +195,10 @@ The first mouse implementation adds relative movement, vertical wheel and
 left/right click commands plus an opt-in GUI area. The firmware builds and its
 mouse parser passes native Address-/UndefinedBehaviorSanitizer tests; the host
 passes `cargo test` and Windows cross-compilation. The firmware was flashed
-and hash-verified on 2026-12-03. Mouse behavior, latency and BIOS/UEFI support
-have not been hardware-tested.
+and hash-verified on 2026-12-03. With a separate target computer, the user
+reported that movement, left/right clicks and scrolling seemed to work and
+latency was good. The same BlueZ D-Bus match-removal panic appeared twice.
+BIOS/UEFI and Windows mouse behavior remain unverified.
 
 ## Next actions
 
