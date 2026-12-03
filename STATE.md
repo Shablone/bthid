@@ -1,6 +1,6 @@
 # Project state
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-03
 **Phase:** ESP32-S3 migration
 **Implementation:** ESP32-S3 native USB HID and BLE GATT smoke tests passed
 
@@ -97,6 +97,10 @@ These are focused checks, not a validation of all keys, combinations,
 characters, platforms, or BIOS/UEFI. F-keys and system combinations remain
 untested. Do not send test keys until the target focus is safe.
 
+The newer source prevalidates text and corrects German `<`, `>` and `|` HID
+usages; it has been built and unit-tested but has not yet been flashed or
+hardware-tested. The previous firmware remains on the board until the upload.
+
 ## Legacy Leonardo/JDY-30 hardware
 
 The connected board reports USB VID/PID `2341:8036` and the product name
@@ -154,15 +158,21 @@ The KEY/COMBO parser was checked locally with `g++ -std=c++11 -Wall -Wextra
 by running the binary from `firmware/esp32-s3/`. The firmware builds with
 `pio run`. The host passed `cargo test` and `cargo check --target
 x86_64-pc-windows-gnu --bins`. These checks do not replace USB/BLE tests.
+The text mapping test was run from `firmware/esp32-s3/` with
+`g++ -std=c++11 -Wall -Wextra -Werror -fsanitize=address,undefined
+-fno-omit-frame-pointer src/text_keys.cpp test/text_keys_test.cpp -o
+/tmp/bthid-text-keys-test` and then running the binary; `pio run` and
+`cargo test` also passed after the text changes.
 
 ## Next actions
 
-1. Extend safe hardware tests for KEY/COMBO, including F-keys.
-2. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
-3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
+1. Flash and safely test text rejection and German `<`, `>` and `|` mapping.
+2. Extend safe hardware tests for KEY/COMBO, including F-keys.
+3. Measure GUI latency with repeated Connect/Text actions and tune scan timeout.
+4. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
-3. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
-4. Test the Rust Windows BLE client later.
+5. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
+6. Test the Rust Windows BLE client later.
 
 ## Open risks and decisions
 

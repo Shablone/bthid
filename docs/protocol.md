@@ -40,9 +40,11 @@ the full combination, then a release report. The USB library does not expose
 the send result through this interface, so an ACK does not prove that the
 target received or accepted the report.
 
-The current text implementation does not prevalidate the entire message:
-an `ERR_CHAR` may follow a partially typed prefix. Some characters and
-transport length limits still need hardware verification.
+The firmware validates a complete text command before typing it. An
+unsupported or incomplete UTF-8 character produces `ERR_CHAR` without typing
+any of that command. This does not make USB delivery atomic: a disconnect or
+USB failure can still leave a partial output. Some characters and transport
+length limits still need hardware verification.
 
 The controller sends the chosen layout as part of the first active session
 connection. It may use a UI default, but the user can change it for the next
