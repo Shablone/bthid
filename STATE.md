@@ -207,8 +207,26 @@ hash-verified. The user confirmed the WIN button and multiline text work as
 expected on the target. A trailing line break also sends Enter; individual
 line-ending variants have not been separately hardware-verified.
 
+## Live capture decisions (2026-12-04)
+
+The mouse area only works while the local pointer stays inside it. The user
+wants an optional capture mode like Hyper-V: right Ctrl releases capture,
+mouse capture comes first, then keyboard (window-scoped, no global hook for
+now), and BLE pairing/bonding must be decided before live keyboard input.
+Primary development platform is Linux Mint (likely X11), with occasional
+Windows tests.
+
+Checked in the dependencies: eframe 0.37 (glow) forwards raw mouse motion as
+`Event::MouseMoved`, egui offers `ViewportCommand::CursorGrab` and has
+`IntlBackslash`. winit documents `Locked` as unsupported on X11, so `Confined`
+plus raw motion must be tested; Wayland and Windows behavior is unverified.
+Recentering the cursor is only a fallback.
+
 ## Next actions
 
+0. Implement mouse capture (grab, hide cursor, raw deltas, right-Ctrl release,
+   release on focus loss), then decide pairing/bonding, then evaluate typing
+   versus passthrough keyboard modes.
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its

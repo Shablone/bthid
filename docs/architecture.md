@@ -30,6 +30,17 @@ still need validation.
 8. **Initial mouse control:** an opt-in GUI area forwards relative movement,
    left/right clicks and vertical scrolling. Dragging and middle-click are
    deferred. Desktop and BIOS/UEFI are intended targets, pending testing.
+9. **Live capture (planned):** an optional capture mode grabs the pointer
+   (raw relative motion, hidden cursor) and, later, keyboard input, similar to
+   Hyper-V/VMware. The right Ctrl key is the host key that releases capture.
+   Capture is released on focus loss. Order: mouse capture first, then
+   keyboard; keyboard is window-scoped initially (no global hook for Win or
+   Alt+Tab). Live keyboard waits until BLE pairing/bonding is decided.
+10. **Keyboard modes (to evaluate):** *typing mode* sends typed characters
+    (`Event::Text`) via the existing layout-translated `TEXT:`, with special
+    keys via `KEY:`/`COMBO:`; *passthrough mode* sends physical key down/up
+    without layout translation and needs new stateful commands plus stuck-key
+    protection. Typing mode is the likely first keyboard mode.
 
 ## Component boundaries
 
