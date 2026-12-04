@@ -7,6 +7,14 @@ use std::time::Duration;
 
 use bthid_host_probe::{BthidConnection, DEFAULT_DEVICE_NAME, MouseAction, TargetLayout};
 
+// Returns the whole units accumulated in `remainder` after adding `delta`.
+fn take_whole(remainder: &mut f32, delta: f32) -> i32 {
+    *remainder += delta;
+    let whole = remainder.trunc();
+    *remainder -= whole;
+    whole as i32
+}
+
 enum WorkerRequest {
     Connect(TargetLayout),
     SendText(TargetLayout, String),
@@ -97,6 +105,9 @@ struct BthidApp {
     busy: bool,
     connected: bool,
     mouse_enabled: bool,
+    capturing: bool,
+    grab_applied: bool,
+    mouse_sensitivity: f32,
     mouse_queue: MouseQueue,
     mouse_pos: Option<egui::Pos2>,
     mouse_remainder: egui::Vec2,
@@ -167,6 +178,9 @@ impl BthidApp {
             busy: false,
             connected: false,
             mouse_enabled: false,
+            capturing: false,
+            grab_applied: false,
+            mouse_sensitivity: 1.0,
             mouse_queue: MouseQueue::default(),
             mouse_pos: None,
             mouse_remainder: egui::Vec2::ZERO,
@@ -182,20 +196,124 @@ impl BthidApp {
         if self.request_tx.send(request).is_err() {
             self.busy = false;
             self.connected = false;
-            self.mouse_enabled = false;
-            self.mouse_queue.0.clear();
+            self.stop_mouse();
             self.status = "Error: worker stopped".to_owned();
         }
     }
 
     fn stop_mouse(&mut self) {
         self.mouse_enabled = false;
+        self.release_capture();
+    }
+
+    // Clears all local mouse state; the cursor grab itself is undone in `sync_capture`.
+    fn release_capture(&mut self) {
+        self.capturing = false;
         self.mouse_queue.0.clear();
         self.mouse_pos = None;
         self.mouse_remainder = egui::Vec2::ZERO;
         self.wheel_remainder = 0.0;
         self.mouse_left_pressed = false;
         self.mouse_right_pressed = false;
+    }
+
+    fn start_capture(&mut self) {
+        self.release_capture();
+        self.capturing = true;
+    }
+
+    fn sync_capture(&mut self, ctx: &egui::Context) {
+        if self.capturing == self.grab_applied {
+            return;
+        }
+        let (grab, visible) = if self.capturing {
+            (egui::viewport::CursorGrab::Confined, false)
+        } else {
+            (egui::viewport::CursorGrab::None, true)
+        };
+        ctx.send_viewport_cmd(egui::ViewportCommand::CursorGrab(grab));
+        ctx.send_viewport_cmd(egui::ViewportCommand::CursorVisible(visible));
+        self.grab_applied = self.capturing;
+    }
+
+    // Registers a click on release, but only if the press also happened where it counts.
+    fn mouse_button(&mut self, button: egui::PointerButton, pressed: bool, inside: bool) {
+        let (held, action) = match button {
+            egui::PointerButton::Primary => (&mut self.mouse_left_pressed, MouseAction::LeftClick),
+            egui::PointerButton::Secondary => {
+                (&mut self.mouse_right_pressed, MouseAction::RightClick)
+            }
+            _ => return,
+        };
+        let clicked = !pressed && *held && inside;
+        *held = pressed && inside;
+        if clicked {
+            let result = self.mouse_queue.push(PendingMouse::Click(action));
+            self.queue_mouse(result);
+        }
+    }
+
+    fn mouse_wheel(&mut self, unit: egui::MouseWheelUnit, delta_y: f32) {
+        let scale = match unit {
+            egui::MouseWheelUnit::Point => 40.0,
+            egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => 1.0,
+        };
+        let wheel = take_whole(&mut self.wheel_remainder, delta_y / scale);
+        let result = self.mouse_queue.push_move(0, 0, wheel);
+        self.queue_mouse(result);
+    }
+
+    fn pump_mouse(&mut self) {
+        if (self.mouse_enabled || self.capturing)
+            && !self.busy
+            && let Some(action) = self.mouse_queue.pop()
+        {
+            self.busy = true;
+            self.send_request(WorkerRequest::Mouse(action));
+        }
+    }
+
+    fn handle_capture_input(&mut self, ui: &egui::Ui) {
+        let (events, focused) = ui.input(|input| (input.events.clone(), input.focused));
+        if !focused {
+            self.release_capture();
+            return;
+        }
+        for event in events {
+            match event {
+                egui::Event::Key {
+                    key,
+                    physical_key,
+                    pressed: true,
+                    ..
+                } if key == egui::Key::ControlRight
+                    || physical_key == Some(egui::Key::ControlRight) =>
+                {
+                    self.release_capture();
+                    return;
+                }
+                egui::Event::MouseMoved(delta) => {
+                    let x = take_whole(
+                        &mut self.mouse_remainder.x,
+                        delta.x * self.mouse_sensitivity,
+                    );
+                    let y = take_whole(
+                        &mut self.mouse_remainder.y,
+                        delta.y * self.mouse_sensitivity,
+                    );
+                    let result = self.mouse_queue.push_move(x, y, 0);
+                    self.queue_mouse(result);
+                }
+                egui::Event::PointerButton {
+                    button, pressed, ..
+                } => self.mouse_button(button, pressed, true),
+                egui::Event::MouseWheel { unit, delta, .. } => self.mouse_wheel(unit, delta.y),
+                _ => {}
+            }
+            if !self.capturing {
+                return;
+            }
+        }
     }
 
     fn queue_mouse(&mut self, result: Result<(), &'static str>) {
@@ -302,6 +420,19 @@ impl eframe::App for BthidApp {
 
         egui::CentralPanel::default().show(ui, |ui| {
             ui.heading("bthid");
+
+            if self.capturing {
+                self.handle_capture_input(ui);
+            }
+            // While captured, only this view is shown so the hidden pointer cannot
+            // trigger any other button.
+            if self.capturing {
+                ui.label("Mouse captured. Press Right Ctrl or leave the window to release.");
+                ui.separator();
+                ui.label(format!("Status: {}", self.status));
+                self.pump_mouse();
+                return;
+            }
 
             ui.horizontal(|ui| {
                 ui.label("Target layout:");
@@ -410,6 +541,22 @@ impl eframe::App for BthidApp {
             if enabled.changed() && !self.mouse_enabled {
                 self.stop_mouse();
             }
+            ui.horizontal(|ui| {
+                if ui
+                    .add_enabled(
+                        self.connected && !self.busy,
+                        egui::Button::new("Capture mouse (release: Right Ctrl)"),
+                    )
+                    .clicked()
+                {
+                    self.mouse_enabled = false;
+                    self.start_capture();
+                }
+                ui.add(
+                    egui::Slider::new(&mut self.mouse_sensitivity, 0.25..=4.0)
+                        .text("Capture sensitivity"),
+                );
+            });
             let (rect, _) = ui.allocate_exact_size(
                 egui::vec2(ui.available_width(), 160.0),
                 egui::Sense::click(),
@@ -435,10 +582,9 @@ impl eframe::App for BthidApp {
                         egui::Event::PointerMoved(pos) => {
                             if rect.contains(pos) {
                                 if let Some(previous) = self.mouse_pos {
-                                    self.mouse_remainder += pos - previous;
-                                    let x = self.mouse_remainder.x.trunc() as i32;
-                                    let y = self.mouse_remainder.y.trunc() as i32;
-                                    self.mouse_remainder -= egui::vec2(x as f32, y as f32);
+                                    let delta = pos - previous;
+                                    let x = take_whole(&mut self.mouse_remainder.x, delta.x);
+                                    let y = take_whole(&mut self.mouse_remainder.y, delta.y);
                                     let result = self.mouse_queue.push_move(x, y, 0);
                                     self.queue_mouse(result);
                                 }
@@ -463,33 +609,9 @@ impl eframe::App for BthidApp {
                             button,
                             pressed,
                             ..
-                        } => {
-                            let (held, action) = match button {
-                                egui::PointerButton::Primary => {
-                                    (&mut self.mouse_left_pressed, MouseAction::LeftClick)
-                                }
-                                egui::PointerButton::Secondary => {
-                                    (&mut self.mouse_right_pressed, MouseAction::RightClick)
-                                }
-                                _ => continue,
-                            };
-                            let clicked = !pressed && *held && rect.contains(pos);
-                            *held = pressed && rect.contains(pos);
-                            if clicked {
-                                let result = self.mouse_queue.push(PendingMouse::Click(action));
-                                self.queue_mouse(result);
-                            }
-                        }
+                        } => self.mouse_button(button, pressed, rect.contains(pos)),
                         egui::Event::MouseWheel { unit, delta, .. } if self.mouse_pos.is_some() => {
-                            let scale = match unit {
-                                egui::MouseWheelUnit::Point => 40.0,
-                                egui::MouseWheelUnit::Line | egui::MouseWheelUnit::Page => 1.0,
-                            };
-                            self.wheel_remainder += delta.y / scale;
-                            let wheel = self.wheel_remainder.trunc() as i32;
-                            self.wheel_remainder -= wheel as f32;
-                            let result = self.mouse_queue.push_move(0, 0, wheel);
-                            self.queue_mouse(result);
+                            self.mouse_wheel(unit, delta.y)
                         }
                         _ => {}
                     }
@@ -498,23 +620,27 @@ impl eframe::App for BthidApp {
                     }
                 }
             }
-            if self.mouse_enabled
-                && !self.busy
-                && let Some(action) = self.mouse_queue.pop()
-            {
-                self.busy = true;
-                self.send_request(WorkerRequest::Mouse(action));
-            }
+            self.pump_mouse();
 
             ui.separator();
             ui.label(format!("Status: {}", self.status));
         });
+        self.sync_capture(ui.ctx());
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn take_whole_keeps_fraction() {
+        let mut rest = 0.0;
+        assert_eq!(take_whole(&mut rest, 0.6), 0);
+        assert_eq!(take_whole(&mut rest, 0.6), 1);
+        assert!((rest - 0.2).abs() < 1e-6);
+        assert_eq!(take_whole(&mut rest, -1.7), -1);
+    }
 
     #[test]
     fn queue_coalesces_and_splits_motion_without_reordering_clicks() {
