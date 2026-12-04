@@ -222,11 +222,16 @@ Checked in the dependencies: eframe 0.37 (glow) forwards raw mouse motion as
 plus raw motion must be tested; Wayland and Windows behavior is unverified.
 Recentering the cursor is only a fallback.
 
+Mouse capture is implemented in the GUI (`Capture mouse` button, `Confined`
+grab with hidden cursor, raw deltas, sensitivity slider). Hardware test on
+Linux Mint/X11 passed: the cursor stays inside the window, movement is
+forwarded, right Ctrl releases capture, and the sensitivity feels right.
+Windows and Wayland remain untested.
+
 ## Next actions
 
-0. Implement mouse capture (grab, hide cursor, raw deltas, right-Ctrl release,
-   release on focus loss), then decide pairing/bonding, then evaluate typing
-   versus passthrough keyboard modes.
+0. Decide pairing/bonding, then evaluate typing versus passthrough keyboard
+   modes.
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
