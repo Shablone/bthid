@@ -203,8 +203,9 @@ BIOS/UEFI and Windows mouse behavior remain unverified.
 The GUI now has a standalone Windows-key button, and text line breaks send
 Enter (LF, CRLF and CR). Native firmware tests, the firmware build, host tests
 and Windows cross-compilation passed. The firmware was flashed and
-hash-verified; the new behavior has not yet been hardware-tested. A trailing
-line break also sends Enter.
+hash-verified. The user confirmed the WIN button and multiline text work as
+expected on the target. A trailing line break also sends Enter; individual
+line-ending variants have not been separately hardware-verified.
 
 ## Next actions
 
