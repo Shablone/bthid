@@ -1,6 +1,6 @@
 # Project state
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-05
 **Phase:** ESP32-S3 migration
 **Implementation:** ESP32-S3 native USB HID and BLE GATT smoke tests passed
 
@@ -12,8 +12,10 @@
 - The old Leonardo/JDY-30 Classic-SPP setup is retained as legacy reference
   only.
 - Build a native Rust controller for Windows and Linux.
-- The legacy Windows application is confirmed by the user to work; defer
-  hardware testing of the new Rust Windows path for now.
+- The legacy Windows application is confirmed by the user to work. The user
+  has since built the Rust GUI on Windows; text, mouse and Windows-key input
+  work with the ESP32-S3 over BLE.
+- The project is licensed under GPL-3.0 (`LICENSE`).
 - Required features: clipboard/text, manually selected German/US target layout,
   special keys, key combinations, and mouse input.
 - The layout is volatile for the current Dongle session: sent with the first
@@ -161,7 +163,9 @@ passed, and the Windows target cross-compiles successfully.
 
 The host directory also contains the BLE library, CLI, and egui GUI. Run unit
 tests with `cargo test` from `host-probe/`. The Windows target cross-compiles
-successfully; hardware testing of that path is deferred.
+successfully, and the user has run the Windows GUI against the ESP32-S3 for
+text and mouse input. Windows mouse capture and Windows BLE latency details
+have not been separately recorded here.
 
 The KEY/COMBO parser was checked locally with `g++ -std=c++11 -Wall -Wextra
 -Werror test/key_commands_test.cpp -o /tmp/bthid-key-commands-test` followed
@@ -244,12 +248,15 @@ Windows and Wayland remain untested.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
 4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
-5. Test the Rust Windows BLE client later.
+5. Record Windows capture behavior and remaining Windows BLE checks.
 
 ## Open risks and decisions
 
 - BLE pairing/bonding policy is not decided.
-- BLE MTU, GATT framing, GUI toolkit, and application packaging remain open.
+- BLE MTU, GATT framing, and application packaging remain open.
+- Unacknowledged `M:` moves can let a late move ACK be read as the ACK of a
+  following click. This has not been observed, but the click path does not
+  guard against it.
 - The checked workspace does not contain `Keyboard_DE.h`.
 
 ## Context maintenance rules
