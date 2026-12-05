@@ -257,8 +257,8 @@ Windows and Wayland remain untested.
 - BLE pairing is firmware-implemented (PIN over LED, see
   `docs/architecture.md`) and flashed to the dongle on `/dev/ttyACM0`. It boots
   after a hard reset, but the PAIR flow, LED blinks, and the `RGB_BUILTIN` pin
-  assumption are not yet verified. No BLE is available on the desktop machine,
-  so the pairing test must run on the laptop.
+  assumption are not yet verified. BLE is available on the current machine, so
+  the PAIR flow can be tested here.
 - BLE MTU, GATT framing, and application packaging remain open.
 - Unacknowledged `M:` moves can let a late move ACK be read as the ACK of a
   following click. This has not been observed, but the click path does not
