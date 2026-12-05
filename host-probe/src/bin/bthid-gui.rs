@@ -3,7 +3,8 @@
 use arboard::Clipboard;
 use eframe::egui;
 use std::collections::VecDeque;
-use std::sync::mpsc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -118,6 +119,7 @@ struct BthidApp {
     mouse_remainder: egui::Vec2,
     wheel_remainder: f32,
     last_move_sent: std::time::Instant,
+    move_in_flight: Arc<AtomicBool>,
     mouse_left_pressed: bool,
     mouse_right_pressed: bool,
     request_tx: mpsc::Sender<WorkerRequest>,
@@ -130,6 +132,8 @@ impl BthidApp {
         let (response_tx, response_rx) = mpsc::channel();
         let egui_ctx = cc.egui_ctx.clone();
 
+        let move_in_flight = Arc::new(AtomicBool::new(false));
+        let worker_move_in_flight = Arc::clone(&move_in_flight);
         thread::spawn(move || {
             let runtime = match tokio::runtime::Runtime::new() {
                 Ok(runtime) => runtime,
@@ -152,8 +156,12 @@ impl BthidApp {
                 let unacked = matches!(request, WorkerRequest::Mouse(MouseAction::Move { .. }));
                 let result = run_request(&runtime, &mut connection, &mut active_layout, request);
                 let ok = result.is_ok();
-                if unacked && ok {
-                    continue;
+                if unacked {
+                    worker_move_in_flight.store(false, Ordering::Release);
+                    if ok {
+                        egui_ctx.request_repaint();
+                        continue;
+                    }
                 }
                 let message = match result {
                     Ok(message) => message,
@@ -196,6 +204,7 @@ impl BthidApp {
             mouse_remainder: egui::Vec2::ZERO,
             wheel_remainder: 0.0,
             last_move_sent: std::time::Instant::now(),
+            move_in_flight,
             mouse_left_pressed: false,
             mouse_right_pressed: false,
             request_tx,
@@ -283,6 +292,11 @@ impl BthidApp {
         match self.mouse_queue.0.front() {
             None => {}
             Some(PendingMouse::Move(..)) => {
+                // The worker wakes the UI when the previous move is written, so
+                // motion keeps accumulating here instead of piling up in the channel.
+                if self.move_in_flight.load(Ordering::Acquire) {
+                    return;
+                }
                 let elapsed = self.last_move_sent.elapsed();
                 if elapsed < MOUSE_MOVE_INTERVAL {
                     ctx.request_repaint_after(MOUSE_MOVE_INTERVAL - elapsed);
@@ -290,10 +304,8 @@ impl BthidApp {
                 }
                 if let Some(action) = self.mouse_queue.pop() {
                     self.last_move_sent = std::time::Instant::now();
+                    self.move_in_flight.store(true, Ordering::Release);
                     self.send_request(WorkerRequest::Mouse(action));
-                }
-                if !self.mouse_queue.0.is_empty() {
-                    ctx.request_repaint_after(MOUSE_MOVE_INTERVAL);
                 }
             }
             Some(PendingMouse::Click(_)) => {
@@ -469,6 +481,7 @@ impl eframe::App for BthidApp {
                 ui.separator();
                 ui.label(format!("Status: {}", self.status));
                 self.pump_mouse(ui.ctx());
+                return;
             }
 
             ui.horizontal(|ui| {
