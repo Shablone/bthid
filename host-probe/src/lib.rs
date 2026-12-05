@@ -13,6 +13,8 @@ use uuid::Uuid;
 pub const DEFAULT_DEVICE_NAME: &str = "bthid-s3";
 pub const RX_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400002_B5A3_F393_E0A9_E50E24DCCA9E);
 pub const TX_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400003_B5A3_F393_E0A9_E50E24DCCA9E);
+pub const PAIR_CHARACTERISTIC_UUID: Uuid =
+    Uuid::from_u128(0x6E400004_B5A3_F393_E0A9_E50E24DCCA9E);
 pub const SERVICE_UUID: Uuid = Uuid::from_u128(0x6E400001_B5A3_F393_E0A9_E50E24DCCA9E);
 
 fn validate_response(value: &[u8], expected: &[&str]) -> Result<String, Box<dyn Error>> {
@@ -95,6 +97,7 @@ impl TargetLayout {
 pub struct BthidConnection {
     peripheral: Peripheral,
     rx: btleplug::api::Characteristic,
+    pair: btleplug::api::Characteristic,
 }
 
 impl BthidConnection {
@@ -182,9 +185,33 @@ impl BthidConnection {
                     && characteristic.service_uuid == SERVICE_UUID
             })
             .ok_or("TX characteristic not found")?;
+        let pair = peripheral
+            .characteristics()
+            .into_iter()
+            .find(|characteristic| {
+                characteristic.uuid == PAIR_CHARACTERISTIC_UUID
+                    && characteristic.service_uuid == SERVICE_UUID
+            })
+            .ok_or("PAIR characteristic not found; update the firmware")?;
         peripheral.subscribe(&tx).await?;
 
-        Ok(Self { peripheral, rx })
+        Ok(Self {
+            peripheral,
+            rx,
+            pair,
+        })
+    }
+
+    // The PIN is shown as LED blinks on the dongle, not returned here. Pair through the OS dialog.
+    pub async fn request_pairing_pin(&self) -> Result<String, Box<dyn Error>> {
+        let mut notifications = self.peripheral.notifications().await?;
+        self.peripheral
+            .write(&self.pair, b"PAIR", WriteType::WithResponse)
+            .await?;
+        let response = timeout(Duration::from_secs(3), notifications.next())
+            .await?
+            .ok_or("No pairing response")?;
+        validate_response(&response.value, &["PIN_SENT"])
     }
 
     fn advertised_name(properties: &PeripheralProperties) -> Option<&str> {

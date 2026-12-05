@@ -30,6 +30,10 @@ struct Args {
     #[arg(long)]
     clipboard: bool,
 
+    /// Ask the dongle for a pairing PIN, shown as LED blinks for 60 seconds
+    #[arg(long, conflicts_with_all = ["clipboard", "text"])]
+    pair: bool,
+
     #[arg(trailing_var_arg = true)]
     text: Vec<String>,
 }
@@ -38,6 +42,15 @@ struct Args {
 async fn main() -> Result<(), Box<dyn Error>> {
     let args = Args::parse();
     let layout = TargetLayout::from(args.layout);
+
+    if args.pair {
+        let connection =
+            BthidConnection::connect(DEFAULT_DEVICE_NAME, Duration::from_secs(4)).await?;
+        let response = connection.request_pairing_pin().await?;
+        println!("Pair: {response}. Read the PIN from the LED blinks within 60 s.");
+        connection.disconnect().await?;
+        return Ok(());
+    }
 
     let text = if args.clipboard {
         let mut clipboard = Clipboard::new()?;
