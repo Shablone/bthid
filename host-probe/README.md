@@ -100,9 +100,10 @@ pointer without moving the target. Clicks are sent on release inside the area.
 There is no drag or middle-click support. Disabling mouse control clears queued
 events, but a command already being sent may still reach the target. The queue
 combines adjacent movement and stops mouse control with an error if it falls
-too far behind. BLE/USB latency, movement sensitivity, scrolling and BIOS/UEFI
-compatibility have not yet been verified on hardware. The mouse feature needs
-the updated firmware.
+too far behind. Movement is written without waiting for an ACK and paced at
+about 10 ms per step; clicks still wait for their ACK. BLE/USB latency, movement
+sensitivity, scrolling and BIOS/UEFI compatibility have not yet been verified on
+hardware. The mouse feature needs the updated firmware.
 
 "Capture mouse" confines and hides the local pointer and forwards raw movement,
 clicks and scrolling anywhere in the window (sensitivity slider). Release with
