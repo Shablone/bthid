@@ -242,18 +242,21 @@ Windows and Wayland remain untested.
 
 ## Next actions
 
-0. Decide pairing/bonding, then evaluate typing versus passthrough keyboard
+0. Validate PIN-over-LED pairing on hardware (LED pin/type, blink readability,
+   static passkey behavior). Then evaluate typing versus passthrough keyboard
    modes.
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
-4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
+4. Add the host PAIR request and OS pairing flow; check GATT MTU/protocol framing.
 5. Record Windows capture behavior and remaining Windows BLE checks.
 
 ## Open risks and decisions
 
-- BLE pairing/bonding policy is not decided.
+- BLE pairing is firmware-implemented (PIN over LED, see
+  `docs/architecture.md`) but not hardware-tested or flashed. The LED pin
+  (`RGB_BUILTIN` assumption) is unverified.
 - BLE MTU, GATT framing, and application packaging remain open.
 - Unacknowledged `M:` moves can let a late move ACK be read as the ACK of a
   following click. This has not been observed, but the click path does not

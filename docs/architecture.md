@@ -146,6 +146,24 @@ available. If the SPP link must remain open, make that limitation explicit and
 let the user decide whether that is acceptable for the intended environment.
 Never expose secrets or fixed pairing credentials in source code.
 
+### BLE pairing (decided, not yet hardware-tested)
+
+- Bonding is LE Secure Connections with MITM protection and a passkey
+  (`ESP_IO_CAP_OUT`). The passkey is never fixed in source.
+- The host requests a passkey over an unpaired BLE link (`PAIR` write).
+  This is allowed only while no bond exists.
+- The dongle generates a random 6-digit passkey, valid for 60 seconds. A new
+  request replaces the old passkey. It is shown only as LED blinks.
+- Bonds persist in NVS across reboots. They are removed only by an explicit
+  action (an NVS erase for now; a long press or an authenticated BLE command
+  later).
+- The RX characteristic requires an encrypted, MITM-authenticated link.
+- The dongle is used rarely and briefly, so a button-triggered pairing window
+  is not needed. The button is deferred and will be placed away from the
+  usual use.
+- Open validation: the LED pin and type on the AYWHP board, LED visibility when
+  plugged into the target, and Bluedroid behavior with a static passkey.
+
 ## Delivery order
 
 1. Build a BLE-only PING/PONG and BLE advertising smoke test.

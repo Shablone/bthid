@@ -66,6 +66,14 @@ The controller sends the chosen layout as part of the first active session
 connection. It may use a UI default, but the user can change it for the next
 target PC at any time. The Dongle does not persist this setting across reboots.
 
+Pairing uses a separate unencrypted PAIR characteristic. The write `PAIR`
+requests a new 6-digit passkey only while no bond exists. The dongle replies
+`PIN_SENT` on TX and shows the passkey as LED blinks (digit `0` is one long
+blink, digit `n` is `n` short blinks). The passkey is valid for 60 seconds. A
+new request replaces the previous passkey. If a bond exists, the dongle replies
+`ERR_PAIRING_CLOSED`. The RX characteristic requires an encrypted,
+MITM-authenticated link, so every command write needs a completed pairing.
+
 One BLE write is one complete command. There is no automatic Enter after text.
 Text line breaks (`LF`, `CRLF`, or standalone `CR`) each send one Enter key,
 including a trailing line break. Enter may submit a form or run a command on
