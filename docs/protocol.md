@@ -49,6 +49,8 @@ The first mouse commands are:
 - `CLICK:L` and `CLICK:R` press and release the left or right button.
 
 Valid commands return `ACK_MOUSE`; malformed mouse commands return `ERR_MOUSE`.
+The host sends `M:` moves without waiting for an ACK, paced at about 20 ms per
+step. Clicks still wait for their ACK.
 Mouse buttons are released after a click and on BLE disconnect. The USB mouse
 API does not expose report delivery, so an ACK does not prove that the target
 processed the movement or click. Held buttons, dragging, and horizontal

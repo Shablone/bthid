@@ -207,6 +207,13 @@ hash-verified. The user confirmed the WIN button and multiline text work as
 expected on the target. A trailing line break also sends Enter; individual
 line-ending variants have not been separately hardware-verified.
 
+Mouse pacing: on Linux, BLE writes returned in about 0.2 ms, so
+moves queued in BlueZ faster than the connection interval delivered them. On
+Windows, writes took about 2.5 ms and acted as natural backpressure. Pacing
+moves at 20 ms fixed this on Linux; the user reports both directions feel
+smooth and instant. The value is a practical choice, not derived from the
+connection interval, and BIOS/UEFI behavior remains untested.
+
 ## Live capture decisions (2026-12-04)
 
 The mouse area only works while the local pointer stays inside it. The user
