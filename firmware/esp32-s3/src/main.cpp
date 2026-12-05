@@ -2,11 +2,14 @@
 #include <BLE2902.h>
 #include <BLECharacteristic.h>
 #include <BLEDevice.h>
+#include <BLESecurity.h>
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <USB.h>
 #include <USBHIDKeyboard.h>
 #include <USBHIDMouse.h>
+#include <esp_random.h>
+#include <vector>
 #include "mouse_commands.h"
 #include "text_keys.h"
 
@@ -15,13 +18,105 @@ namespace {
 constexpr char SERVICE_UUID[] = "6E400001-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr char RX_UUID[] = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr char TX_UUID[] = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
+constexpr char PAIR_UUID[] = "6E400004-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr size_t MAX_TEXT_BYTES = 512;
+
+constexpr uint32_t PAIRING_WINDOW_MS = 60000;
+constexpr uint32_t PIN_MODULUS = 1000000;
+
+constexpr uint16_t BLINK_UNIT_MS = 200;
+constexpr uint16_t BLINK_LONG_MS = 800;
+constexpr uint16_t DIGIT_GAP_MS = 800;
+constexpr uint16_t REPEAT_GAP_MS = 2000;
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
 BLECharacteristic *txCharacteristic = nullptr;
 
 TargetLayout targetLayout = TargetLayout::US;
+
+struct BlinkStep {
+  bool on;
+  uint16_t ms;
+};
+
+volatile bool pairingActive = false;
+volatile uint32_t pairingPin = 0;
+uint32_t pairingUntilMs = 0;
+uint32_t nextBlinkAtMs = 0;
+size_t blinkIndex = 0;
+bool ledOn = false;
+std::vector<BlinkStep> blinkPattern;
+
+void setLed(bool on) {
+  ledOn = on;
+  neopixelWrite(RGB_BUILTIN, on ? 32 : 0, on ? 32 : 0, on ? 32 : 0);
+}
+
+// Each digit is shown as blinks: 0 is one long blink, n is n short blinks.
+std::vector<BlinkStep> buildBlinkPattern(uint32_t pin) {
+  std::vector<BlinkStep> steps;
+  char digits[7];
+  snprintf(digits, sizeof(digits), "%06lu", static_cast<unsigned long>(pin));
+  for (const char digit : digits) {
+    const int value = digit - '0';
+    if (value == 0) {
+      steps.push_back({true, BLINK_LONG_MS});
+    }
+    for (int blink = 0; blink < value; ++blink) {
+      steps.push_back({true, BLINK_UNIT_MS});
+      if (blink + 1 < value) {
+        steps.push_back({false, BLINK_UNIT_MS});
+      }
+    }
+    steps.push_back({false, DIGIT_GAP_MS});
+  }
+  steps.push_back({false, REPEAT_GAP_MS});
+  return steps;
+}
+
+uint32_t newPin() {
+  return esp_random() % PIN_MODULUS;
+}
+
+bool hasBonds() {
+  return esp_ble_get_bond_device_num() > 0;
+}
+
+void stopPairing() {
+  pairingActive = false;
+  // Replace the static PIN so a leaked value is useless after the window closes.
+  BLESecurity().setStaticPIN(newPin());
+  setLed(false);
+}
+
+void startPairing() {
+  pairingPin = newPin();
+  BLESecurity().setStaticPIN(pairingPin);
+  blinkPattern = buildBlinkPattern(pairingPin);
+  blinkIndex = blinkPattern.size() - 1;
+  nextBlinkAtMs = 0;
+  pairingUntilMs = millis() + PAIRING_WINDOW_MS;
+  pairingActive = true;
+}
+
+void updateStatusLed() {
+  if (!pairingActive) {
+    return;
+  }
+  const uint32_t now = millis();
+  if (static_cast<int32_t>(now - pairingUntilMs) >= 0) {
+    stopPairing();
+    return;
+  }
+  if (static_cast<int32_t>(now - nextBlinkAtMs) < 0) {
+    return;
+  }
+  blinkIndex = (blinkIndex + 1) % blinkPattern.size();
+  const BlinkStep &step = blinkPattern[blinkIndex];
+  setLed(step.on);
+  nextBlinkAtMs = now + step.ms;
+}
 
 void notifyText(const char *message) {
   if (txCharacteristic != nullptr) {
@@ -101,6 +196,34 @@ bool sendText(const std::string &payload) {
   return true;
 }
 
+class SecurityCallbacks : public BLESecurityCallbacks {
+  uint32_t onPassKeyRequest() override { return pairingPin; }
+  void onPassKeyNotify(uint32_t) override {}
+  bool onSecurityRequest() override { return true; }
+  bool onConfirmPIN(uint32_t) override { return false; }
+
+  void onAuthenticationComplete(esp_ble_auth_cmpl_t result) override {
+    if (result.success) {
+      stopPairing();
+    }
+  }
+};
+
+class PairCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *characteristic) override {
+    if (characteristic->getValue() != "PAIR") {
+      notifyText("ERR_COMMAND");
+      return;
+    }
+    if (hasBonds()) {
+      notifyText("ERR_PAIRING_CLOSED");
+      return;
+    }
+    startPairing();
+    notifyText("PIN_SENT");
+  }
+};
+
 class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer *) override {}
 
@@ -147,7 +270,17 @@ void setup() {
   Mouse.begin();
   USB.begin();
 
+  setLed(false);
+
   BLEDevice::init("bthid-s3");
+
+  BLESecurity security;
+  security.setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);
+  security.setCapability(ESP_IO_CAP_OUT);
+  security.setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
+  security.setStaticPIN(newPin());
+  BLEDevice::setSecurityCallbacks(new SecurityCallbacks());
+
   BLEServer *server = BLEDevice::createServer();
   server->setCallbacks(new ServerCallbacks());
 
@@ -156,7 +289,12 @@ void setup() {
   BLECharacteristic *rxCharacteristic = service->createCharacteristic(
       RX_UUID,
       BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
+  rxCharacteristic->setAccessPermissions(ESP_GATT_PERM_WRITE_ENC_MITM);
   rxCharacteristic->setCallbacks(new RxCallbacks());
+
+  BLECharacteristic *pairCharacteristic = service->createCharacteristic(
+      PAIR_UUID, BLECharacteristic::PROPERTY_WRITE);
+  pairCharacteristic->setCallbacks(new PairCallbacks());
 
   txCharacteristic = service->createCharacteristic(
       TX_UUID, BLECharacteristic::PROPERTY_NOTIFY);
@@ -175,5 +313,6 @@ void setup() {
 }
 
 void loop() {
-  delay(100);
+  updateStatusLed();
+  delay(10);
 }
