@@ -95,7 +95,6 @@ impl TargetLayout {
 pub struct BthidConnection {
     peripheral: Peripheral,
     rx: btleplug::api::Characteristic,
-    tx: btleplug::api::Characteristic,
 }
 
 impl BthidConnection {
@@ -183,8 +182,9 @@ impl BthidConnection {
                     && characteristic.service_uuid == SERVICE_UUID
             })
             .ok_or("TX characteristic not found")?;
+        peripheral.subscribe(&tx).await?;
 
-        Ok(Self { peripheral, rx, tx })
+        Ok(Self { peripheral, rx })
     }
 
     fn advertised_name(properties: &PeripheralProperties) -> Option<&str> {
@@ -192,7 +192,6 @@ impl BthidConnection {
     }
 
     pub async fn set_layout(&self, layout: TargetLayout) -> Result<String, Box<dyn Error>> {
-        self.peripheral.subscribe(&self.tx).await?;
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
             .write(&self.rx, layout.command(), WriteType::WithResponse)
@@ -214,7 +213,6 @@ impl BthidConnection {
         if command.len() > 512 {
             return Err("Text is longer than 512 bytes".into());
         }
-        self.peripheral.subscribe(&self.tx).await?;
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
             .write(&self.rx, &mut command, WriteType::WithResponse)
@@ -227,7 +225,6 @@ impl BthidConnection {
 
     pub async fn send_key(&self, name: &str) -> Result<String, Box<dyn Error>> {
         let command = format!("KEY:{name}");
-        self.peripheral.subscribe(&self.tx).await?;
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
             .write(&self.rx, command.as_bytes(), WriteType::WithResponse)
@@ -249,7 +246,6 @@ impl BthidConnection {
             command.push('+');
         }
         command.push_str(key);
-        self.peripheral.subscribe(&self.tx).await?;
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
             .write(&self.rx, command.as_bytes(), WriteType::WithResponse)
@@ -260,9 +256,20 @@ impl BthidConnection {
         validate_response(&response.value, &["ACK_COMBO"])
     }
 
+    // Moves are not acknowledged, so the caller must pace them; the firmware's ACK_MOUSE is ignored.
+    pub async fn send_mouse_move_unacked(&self, action: MouseAction) -> Result<(), Box<dyn Error>> {
+        if !matches!(action, MouseAction::Move { .. }) {
+            return Err("Only mouse moves may be sent without acknowledgement".into());
+        }
+        let command = action.command()?;
+        self.peripheral
+            .write(&self.rx, command.as_bytes(), WriteType::WithoutResponse)
+            .await?;
+        Ok(())
+    }
+
     pub async fn send_mouse(&self, action: MouseAction) -> Result<String, Box<dyn Error>> {
         let command = action.command()?;
-        self.peripheral.subscribe(&self.tx).await?;
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
             .write(&self.rx, command.as_bytes(), WriteType::WithResponse)
