@@ -7,6 +7,9 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
+// Spacing between unacknowledged mouse moves; queued motion is coalesced in between.
+const MOUSE_MOVE_INTERVAL: Duration = Duration::from_millis(10);
+
 use bthid_host_probe::{BthidConnection, DEFAULT_DEVICE_NAME, MouseAction, TargetLayout};
 
 // Returns the whole units accumulated in `remainder` after adding `delta`.
@@ -114,6 +117,7 @@ struct BthidApp {
     mouse_pos: Option<egui::Pos2>,
     mouse_remainder: egui::Vec2,
     wheel_remainder: f32,
+    last_move_sent: std::time::Instant,
     mouse_left_pressed: bool,
     mouse_right_pressed: bool,
     request_tx: mpsc::Sender<WorkerRequest>,
@@ -145,8 +149,12 @@ impl BthidApp {
             while let Ok(request) = request_rx.recv() {
                 let started = std::time::Instant::now();
                 let mouse = matches!(request, WorkerRequest::Mouse(_));
+                let unacked = matches!(request, WorkerRequest::Mouse(MouseAction::Move { .. }));
                 let result = run_request(&runtime, &mut connection, &mut active_layout, request);
                 let ok = result.is_ok();
+                if unacked && ok {
+                    continue;
+                }
                 let message = match result {
                     Ok(message) => message,
                     Err(error) => {
@@ -187,6 +195,7 @@ impl BthidApp {
             mouse_pos: None,
             mouse_remainder: egui::Vec2::ZERO,
             wheel_remainder: 0.0,
+            last_move_sent: std::time::Instant::now(),
             mouse_left_pressed: false,
             mouse_right_pressed: false,
             request_tx,
@@ -265,13 +274,37 @@ impl BthidApp {
         self.queue_mouse(result);
     }
 
-    fn pump_mouse(&mut self) {
-        if (self.mouse_enabled || self.capturing)
-            && !self.busy
-            && let Some(action) = self.mouse_queue.pop()
-        {
-            self.busy = true;
-            self.send_request(WorkerRequest::Mouse(action));
+    // Sends at most one queued move per interval without waiting for an ACK, so motion
+    // stays smooth; clicks wait for their ACK and keep their order relative to moves.
+    fn pump_mouse(&mut self, ctx: &egui::Context) {
+        if !(self.mouse_enabled || self.capturing) {
+            return;
+        }
+        match self.mouse_queue.0.front() {
+            None => {}
+            Some(PendingMouse::Move(..)) => {
+                let elapsed = self.last_move_sent.elapsed();
+                if elapsed < MOUSE_MOVE_INTERVAL {
+                    ctx.request_repaint_after(MOUSE_MOVE_INTERVAL - elapsed);
+                    return;
+                }
+                if let Some(action) = self.mouse_queue.pop() {
+                    self.last_move_sent = std::time::Instant::now();
+                    self.send_request(WorkerRequest::Mouse(action));
+                }
+                if !self.mouse_queue.0.is_empty() {
+                    ctx.request_repaint_after(MOUSE_MOVE_INTERVAL);
+                }
+            }
+            Some(PendingMouse::Click(_)) => {
+                if self.busy {
+                    return;
+                }
+                if let Some(action) = self.mouse_queue.pop() {
+                    self.busy = true;
+                    self.send_request(WorkerRequest::Mouse(action));
+                }
+            }
         }
     }
 
@@ -333,12 +366,15 @@ fn run_request(
     request: WorkerRequest,
 ) -> Result<String, Box<dyn std::error::Error>> {
     if let WorkerRequest::Mouse(action) = request {
-        return runtime.block_on(
-            connection
-                .as_ref()
-                .ok_or("Mouse control requires a connection")?
-                .send_mouse(action),
-        );
+        let connection = connection
+            .as_ref()
+            .ok_or("Mouse control requires a connection")?;
+        return match action {
+            MouseAction::Move { .. } => runtime
+                .block_on(connection.send_mouse_move_unacked(action))
+                .map(|()| String::new()),
+            _ => runtime.block_on(connection.send_mouse(action)),
+        };
     }
     let (layout, text) = match &request {
         WorkerRequest::Connect(layout) => (*layout, None),
@@ -432,8 +468,7 @@ impl eframe::App for BthidApp {
                 ui.label("Mouse captured. Press Right Ctrl or leave the window to release.");
                 ui.separator();
                 ui.label(format!("Status: {}", self.status));
-                self.pump_mouse();
-                return;
+                self.pump_mouse(ui.ctx());
             }
 
             ui.horizontal(|ui| {
@@ -622,7 +657,7 @@ impl eframe::App for BthidApp {
                     }
                 }
             }
-            self.pump_mouse();
+            self.pump_mouse(ui.ctx());
 
             ui.separator();
             ui.label(format!("Status: {}", self.status));
