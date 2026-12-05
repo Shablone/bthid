@@ -333,9 +333,7 @@ impl BthidApp {
                     physical_key,
                     pressed: true,
                     ..
-                } if key == egui::Key::ControlRight
-                    || physical_key == Some(egui::Key::ControlRight) =>
-                {
+                } if key == egui::Key::AltRight || physical_key == Some(egui::Key::AltRight) => {
                     self.release_capture();
                     return;
                 }
@@ -477,7 +475,7 @@ impl eframe::App for BthidApp {
             // While captured, only this view is shown so the hidden pointer cannot
             // trigger any other button.
             if self.capturing {
-                ui.label("Mouse captured. Press Right Ctrl or leave the window to release.");
+                ui.label("Mouse captured. Press AltGr or leave the window to release.");
                 ui.separator();
                 ui.label(format!("Status: {}", self.status));
                 self.pump_mouse(ui.ctx());
@@ -595,7 +593,7 @@ impl eframe::App for BthidApp {
                 if ui
                     .add_enabled(
                         self.connected && !self.busy,
-                        egui::Button::new("Capture mouse (release: Right Ctrl)"),
+                        egui::Button::new("Capture mouse (release: AltGr)"),
                     )
                     .clicked()
                 {

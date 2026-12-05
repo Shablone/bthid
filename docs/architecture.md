@@ -32,7 +32,7 @@ still need validation.
    deferred. Desktop and BIOS/UEFI are intended targets, pending testing.
 9. **Live capture (planned):** an optional capture mode grabs the pointer
    (raw relative motion, hidden cursor) and, later, keyboard input, similar to
-   Hyper-V/VMware. The right Ctrl key is the host key that releases capture.
+   Hyper-V/VMware. The AltGr key is the host key that releases capture.
    Capture is released on focus loss. Order: mouse capture first, then
    keyboard; keyboard is window-scoped initially (no global hook for Win or
    Alt+Tab). Live keyboard waits until BLE pairing/bonding is decided.

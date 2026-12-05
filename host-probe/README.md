@@ -107,7 +107,7 @@ hardware. The mouse feature needs the updated firmware.
 
 "Capture mouse" confines and hides the local pointer and forwards raw movement,
 clicks and scrolling anywhere in the window (sensitivity slider). Release with
-Right Ctrl, by losing window focus, or on any connection error. Capture is
+AltGr, by losing window focus, or on any connection error. Capture is
 untested on hardware (X11 grab behaviour, Wayland and Windows unverified).
 
 Use a separate controller and target computer: if the Dongle is connected to

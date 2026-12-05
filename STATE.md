@@ -236,7 +236,8 @@ Recentering the cursor is only a fallback.
 Mouse capture is implemented in the GUI (`Capture mouse` button, `Confined`
 grab with hidden cursor, raw deltas, sensitivity slider). Hardware test on
 Linux Mint/X11 passed: the cursor stays inside the window, movement is
-forwarded, right Ctrl releases capture, and the sensitivity feels right.
+forwarded, right Ctrl releases capture (now AltGr, for tablets without right
+Ctrl), and the sensitivity feels right.
 Windows and Wayland remain untested.
 
 ## Next actions
