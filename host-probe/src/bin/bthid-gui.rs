@@ -9,7 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 // Spacing between unacknowledged mouse moves; queued motion is coalesced in between.
-const MOUSE_MOVE_INTERVAL: Duration = Duration::from_millis(10);
+const MOUSE_MOVE_INTERVAL: Duration = Duration::from_millis(20);
 
 use bthid_host_probe::{BthidConnection, DEFAULT_DEVICE_NAME, MouseAction, TargetLayout};
 

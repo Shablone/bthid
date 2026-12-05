@@ -101,7 +101,7 @@ There is no drag or middle-click support. Disabling mouse control clears queued
 events, but a command already being sent may still reach the target. The queue
 combines adjacent movement and stops mouse control with an error if it falls
 too far behind. Movement is written without waiting for an ACK and paced at
-about 10 ms per step; clicks still wait for their ACK. BLE/USB latency, movement
+about 20 ms per step, matching the BLE link so packets do not queue up; clicks still wait for their ACK. BLE/USB latency, movement
 sensitivity, scrolling and BIOS/UEFI compatibility have not yet been verified on
 hardware. The mouse feature needs the updated firmware.
 
