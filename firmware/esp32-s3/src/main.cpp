@@ -164,8 +164,6 @@ class SecurityCallbacks : public BLESecurityCallbacks {
   bool onConfirmPIN(uint32_t) override { return false; }
 
   void onAuthenticationComplete(esp_ble_auth_cmpl_t result) override {
-    Serial.printf("auth success=%d fail_reason=0x%x bonds=%d\n", result.success,
-                  result.fail_reason, esp_ble_get_bond_device_num());
     if (result.success) {
       stopPairing();
     }
@@ -178,7 +176,6 @@ class PairCallbacks : public BLECharacteristicCallbacks {
       notifyText("ERR_COMMAND");
       return;
     }
-    Serial.printf("PAIR request, bonds=%d\n", esp_ble_get_bond_device_num());
     if (hasBonds()) {
       notifyText("ERR_PAIRING_CLOSED");
       return;
@@ -243,7 +240,6 @@ void setup() {
   USB.begin();
 
   BLEDevice::init("bthid-s3");
-  Serial.printf("boot, bonds=%d\n", esp_ble_get_bond_device_num());
 
   BLESecurity security;
   security.setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);
