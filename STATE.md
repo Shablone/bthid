@@ -253,9 +253,15 @@ and is not merged. The open problem there: after a replug, reconnecting to a
 bonded host fails with `le-connection-abort-by-local`; the dongle never answers
 `LE Start Encryption`. Re-open this decision when that path works.
 
+## Keyboard mode decision (2026-12-06)
+
+The user chose typing mode first. The GUI text field has a "Send on Enter"
+option: Enter sends the text, Shift+Enter inserts a line break. Passthrough
+(physical key down/up) follows as a second mode.
+
 ## Next actions
 
-0. Evaluate typing versus passthrough keyboard modes.
+0. Hardware-test "Send on Enter" on Linux and Windows; then design passthrough.
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its

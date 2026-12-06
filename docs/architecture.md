@@ -37,11 +37,12 @@ still need validation.
    keyboard; keyboard is window-scoped initially (no global hook for Win or
    Alt+Tab). Pairing/bonding is deferred, so live keyboard input runs over the unencrypted
 BLE link on `main` (see Security and legacy behavior).
-10. **Keyboard modes (to evaluate):** *typing mode* sends typed characters
-    (`Event::Text`) via the existing layout-translated `TEXT:`, with special
-    keys via `KEY:`/`COMBO:`; *passthrough mode* sends physical key down/up
-    without layout translation and needs new stateful commands plus stuck-key
-    protection. Typing mode is the likely first keyboard mode.
+10. **Keyboard modes:** *typing mode* sends the text field content via the
+    layout-translated `TEXT:`, with special keys via `KEY:`/`COMBO:`. In the GUI
+    it is the "Send on Enter" option: Enter sends, Shift+Enter inserts a line
+    break that the target receives as Enter. *Passthrough mode* (planned next)
+    sends physical key down/up without layout translation and needs new stateful
+    commands plus stuck-key protection.
 
 ## Component boundaries
 
