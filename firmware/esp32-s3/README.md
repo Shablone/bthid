@@ -1,4 +1,4 @@
-# ESP32-S3 BLE/HID smoke test
+# ESP32-S3 BLE/HID firmware
 
 This firmware targets the attached ESP32-S3 Mini board:
 
@@ -7,11 +7,11 @@ This firmware targets the attached ESP32-S3 Mini board:
 - native USB-Serial/JTAG
 - BLE
 
-The smoke test initializes native USB HID and advertises a Nordic-UART-style
-BLE GATT service. It sends no keyboard or mouse reports. A BLE write containing
-exactly `PING` receives `PONG` as a notification.
+The firmware initializes native USB HID and advertises a Nordic-UART-style
+BLE GATT service. Commands below send keyboard and mouse reports. A BLE write
+containing exactly `PING` receives `PONG` as a notification.
 
-The smoke firmware accepts a volatile layout setting and bounded text commands:
+The firmware accepts a volatile layout setting and bounded text commands:
 
 ```text
 SETUS
