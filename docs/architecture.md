@@ -161,6 +161,8 @@ Never expose secrets or fixed pairing credentials in source code.
   action (an NVS erase for now; a long press or an authenticated BLE command
   later).
 - The RX characteristic requires an encrypted, MITM-authenticated link.
+- After requesting a PIN, the GUI releases its temporary GATT connection so
+  OS-level pairing can reconnect; later commands establish a fresh connection.
 
 ## Delivery order
 

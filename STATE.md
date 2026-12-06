@@ -26,6 +26,8 @@
 - Keep commits in the `bthid` repository and do not push to a remote.
 - BLE pairing uses a random passkey requested with `PAIR` only when no bond
   exists; the dongle types the PIN over USB HID, not over BLE.
+- On 2026-12-06, the user confirmed PIN entry and pairing work, and the bond
+  survives unplugging/replugging on the same BLE host after the passkey fix.
 - Project files may be maintained in English.
 - Start mouse support with an opt-in live GUI area for relative movement,
   left/right clicks and scrolling; defer dragging and middle-click. Desktop
@@ -244,8 +246,8 @@ Windows and Wayland remain untested.
 
 ## Next actions
 
-0. Flash and hardware-test the direct static-passkey configuration, bond
-   persistence across USB unplug/reboot, and rejection of `PAIR` when bonded.
+0. Hardware-test the GUI's GATT disconnect/reconnect around pairing and
+   rejection of `PAIR` when bonded.
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
@@ -255,12 +257,12 @@ Windows and Wayland remain untested.
 
 ## Open risks and decisions
 
-- Pairing firmware is implemented on `main`, but PIN HID output, bonding,
-  reboot persistence, and rejection when bonded need confirmation with the
-  latest firmware. The previous build paired but did not retain the bond.
-- The Arduino `BLESecurity::setStaticPIN()` helper resets authentication mode
-  to `ESP_LE_AUTH_REQ_SC_ONLY`, overriding the requested bonding mode. The
-  current fix sets the static passkey directly so `SC_MITM_BOND` remains active.
+- The previous build did not retain the bond because
+  `BLESecurity::setStaticPIN()` reset authentication to
+  `ESP_LE_AUTH_REQ_SC_ONLY`; the direct-passkey fix now preserves
+  `SC_MITM_BOND`. The user confirmed the bond survives USB unplug/replug.
+- The GUI now releases its temporary GATT connection after requesting a PIN;
+  this reconnect workflow still needs a hardware test.
 - BLE MTU, GATT framing, and application packaging remain open.
 - Unacknowledged `M:` moves can let a late move ACK be read as the ACK of a
   following click. This has not been observed, but the click path does not

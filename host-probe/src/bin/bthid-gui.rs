@@ -36,6 +36,7 @@ enum WorkerResponse {
         message: String,
         ok: bool,
         mouse: bool,
+        connected: bool,
     },
 }
 
@@ -144,6 +145,7 @@ impl BthidApp {
                         message: format!("Error: failed to create async runtime: {error}"),
                         ok: false,
                         mouse: false,
+                        connected: false,
                     });
                     egui_ctx.request_repaint();
                     return;
@@ -182,7 +184,12 @@ impl BthidApp {
                 let elapsed = started.elapsed();
                 let message = format!("{message} ({:.1}s)", elapsed.as_secs_f64());
                 if response_tx
-                    .send(WorkerResponse::Status { message, ok, mouse })
+                    .send(WorkerResponse::Status {
+                        message,
+                        ok,
+                        mouse,
+                        connected: connection.is_some(),
+                    })
                     .is_err()
                 {
                     break;
@@ -396,15 +403,21 @@ fn run_request(
                 Duration::from_secs(4),
             ))?);
         }
-        let response = runtime.block_on(
-            connection
-                .as_ref()
-                .expect("connection was created")
-                .request_pairing_pin(),
-        )?;
-        return Ok(format!(
-            "Pair: {response}; PIN typed over USB HID. Complete pairing within 120 s."
-        ));
+        let pair_connection = connection.take().expect("connection was created");
+        *active_layout = None;
+        let pair_result = runtime.block_on(pair_connection.request_pairing_pin());
+        let disconnect_result = runtime.block_on(pair_connection.disconnect());
+        return match (pair_result, disconnect_result) {
+            (Ok(response), Ok(())) => Ok(format!(
+                "Pair: {response}; PIN typed over USB HID. Complete pairing within 120 s."
+            )),
+            (Err(error), Ok(())) => Err(error),
+            (Ok(_), Err(error)) => Err(error.into()),
+            (Err(pair_error), Err(disconnect_error)) => Err(format!(
+                "{pair_error}; failed to disconnect after pairing request: {disconnect_error}"
+            )
+            .into()),
+        };
     }
     let (layout, text) = match &request {
         WorkerRequest::Connect(layout) => (*layout, None),
@@ -475,12 +488,17 @@ impl eframe::App for BthidApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         while let Ok(response) = self.response_rx.try_recv() {
             match response {
-                WorkerResponse::Status { message, ok, mouse } => {
+                WorkerResponse::Status {
+                    message,
+                    ok,
+                    mouse,
+                    connected,
+                } => {
                     if !mouse || !ok {
                         self.status = message;
                     }
-                    self.connected = ok;
-                    if !ok {
+                    self.connected = connected;
+                    if !ok || !connected {
                         self.stop_mouse();
                     }
                     self.busy = false;
