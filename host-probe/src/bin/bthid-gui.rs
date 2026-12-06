@@ -504,6 +504,7 @@ impl eframe::App for BthidApp {
             ui.add(egui::TextEdit::multiline(&mut self.text).id(text_id));
             if enter_pressed && !self.busy && !self.text.is_empty() {
                 self.start_send_text();
+                self.text.clear();
             }
             ui.checkbox(&mut self.send_on_enter, "Send on Enter");
             if self.send_on_enter {
