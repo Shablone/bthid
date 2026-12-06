@@ -304,7 +304,7 @@ void setup() {
   BLEDevice::init("bthid-s3");
 
   BLESecurity security;
-  security.setAuthenticationMode(ESP_LE_AUTH_REQ_BOND_MITM);
+  security.setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);
   security.setCapability(ESP_IO_CAP_OUT);
   security.setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
   security.setRespEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
