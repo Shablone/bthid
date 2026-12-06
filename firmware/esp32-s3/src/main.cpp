@@ -70,6 +70,10 @@ std::string readLog(size_t offset) {
   return response;
 }
 
+bool startsWith(const std::string &value, const char *prefix) {
+  return value.rfind(prefix, 0) == 0;
+}
+
 void notifyText(const char *message) {
   if (txCharacteristic != nullptr) {
     txCharacteristic->setValue(std::string(message));
@@ -90,7 +94,7 @@ void sendKeyCommand(const std::string &payload) {
   delay(10);
   Keyboard.releaseAll();
   delay(10);
-  notifyText(payload.compare(0, 4, "KEY:") == 0 ? "ACK_KEY" : "ACK_COMBO");
+  notifyText(startsWith(payload, "KEY:") ? "ACK_KEY" : "ACK_COMBO");
 }
 
 void sendMouseCommand(const std::string &payload) {
@@ -210,15 +214,13 @@ class RxCallbacks : public BLECharacteristicCallbacks {
     } else if (value == "SETUS") {
       targetLayout = TargetLayout::US;
       notifyText("LAYOUT_US");
-    } else if (value.rfind("TEXT:", 0) == 0) {
+    } else if (startsWith(value, "TEXT:")) {
       sendText(value);
-    } else if (value.rfind("KEY:", 0) == 0) {
+    } else if (startsWith(value, "KEY:") || startsWith(value, "COMBO:")) {
       sendKeyCommand(value);
-    } else if (value.rfind("COMBO:", 0) == 0) {
-      sendKeyCommand(value);
-    } else if (value.rfind("M:", 0) == 0 || value.rfind("CLICK:", 0) == 0) {
+    } else if (startsWith(value, "M:") || startsWith(value, "CLICK:")) {
       sendMouseCommand(value);
-    } else if (value.rfind("KDOWN:", 0) == 0 || value.rfind("KUP:", 0) == 0) {
+    } else if (startsWith(value, "KDOWN:") || startsWith(value, "KUP:")) {
       handlePassthroughKey(value);
     } else if (value == "RELEASE") {
       passthroughKeys.releaseAll(sendPassthroughReport);
