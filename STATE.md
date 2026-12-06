@@ -144,10 +144,8 @@ Passing native and host tests do not replace USB or BLE hardware tests.
 3. Keypad keys: egui 0.37 has no separate keypad `Key` variants, so keypad
    digits map to the top-row keys. Investigate with scan codes; do not add a
    wrong mapping.
-4. The capture label in the GUI only mentions the mouse. It must say that mouse
-   and keyboard are captured.
-5. Windows passthrough, Windows capture and the watchdog are untested.
-6. The connection-interval setting is untested on hardware (reconnect with a
+4. Windows passthrough, Windows capture and the watchdog are untested.
+5. The connection-interval setting is untested on hardware (reconnect with a
    bond, with and without it).
 7. Unacked `M:`, `KDOWN` and `KUP` writes can be lost under load. A lost `KUP` is
    released only by the watchdog. A late `M:` ACK could be read as the ACK of a

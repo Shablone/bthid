@@ -27,9 +27,9 @@ still need validation.
 6. **Legacy projects:** use them as reference and leave their files untouched.
 7. **Repository:** `bthid` is its own Git repository. Keep commits local; do not
    push to a remote unless explicitly requested.
-8. **Initial mouse control:** an opt-in GUI area forwards relative movement,
-   left/right clicks and vertical scrolling. Dragging and middle-click are
-   deferred. Desktop and BIOS/UEFI are intended targets, pending testing.
+8. **Mouse input:** relative movement, left/right clicks and vertical scrolling
+   are forwarded during live capture. Dragging and middle-click are deferred.
+   Desktop and BIOS/UEFI are intended targets, pending testing.
 9. **Live capture:** one capture mode grabs the pointer (raw relative motion,
    hidden cursor) and forwards mouse and keyboard input, similar to
    Hyper-V/VMware. AltGr releases capture and is not forwarded. Capture is
