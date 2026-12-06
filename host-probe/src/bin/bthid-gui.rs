@@ -28,6 +28,8 @@ enum WorkerRequest {
     SendKey(TargetLayout, String),
     SendCombo(TargetLayout, Vec<String>, String),
     Mouse(MouseAction),
+    Key { down: bool, usage: u8 },
+    ReleaseKeys,
 }
 
 enum WorkerResponse {
@@ -123,6 +125,7 @@ struct BthidApp {
     move_in_flight: Arc<AtomicBool>,
     mouse_left_pressed: bool,
     mouse_right_pressed: bool,
+    release_keys_pending: bool,
     request_tx: mpsc::Sender<WorkerRequest>,
     response_rx: mpsc::Receiver<WorkerResponse>,
 }
@@ -154,15 +157,17 @@ impl BthidApp {
             while let Ok(request) = request_rx.recv() {
                 let started = std::time::Instant::now();
                 let mouse = matches!(request, WorkerRequest::Mouse(_));
-                let unacked = matches!(request, WorkerRequest::Mouse(MouseAction::Move { .. }));
+                let move_request =
+                    matches!(request, WorkerRequest::Mouse(MouseAction::Move { .. }));
+                let unacked = move_request || matches!(request, WorkerRequest::Key { .. });
                 let result = run_request(&runtime, &mut connection, &mut active_layout, request);
                 let ok = result.is_ok();
-                if unacked {
+                if move_request {
                     worker_move_in_flight.store(false, Ordering::Release);
-                    if ok {
-                        egui_ctx.request_repaint();
-                        continue;
-                    }
+                }
+                if unacked && ok {
+                    egui_ctx.request_repaint();
+                    continue;
                 }
                 let message = match result {
                     Ok(message) => message,
@@ -209,6 +214,7 @@ impl BthidApp {
             move_in_flight,
             mouse_left_pressed: false,
             mouse_right_pressed: false,
+            release_keys_pending: false,
             request_tx,
             response_rx,
         }
@@ -234,8 +240,12 @@ impl BthidApp {
         self.release_capture();
     }
 
-    // Clears all local mouse state; the cursor grab itself is undone in `sync_capture`.
+    // Clears all local input state; the cursor grab itself is undone in `sync_capture`.
+    // Keys the target still holds are released by `ui`, since this runs without a worker call.
     fn release_capture(&mut self) {
+        if self.capturing {
+            self.release_keys_pending = true;
+        }
         self.capturing = false;
         self.mouse_queue.0.clear();
         self.mouse_pos = None;
@@ -361,6 +371,19 @@ impl BthidApp {
                     button, pressed, ..
                 } => self.mouse_button(button, pressed, true),
                 egui::Event::MouseWheel { unit, delta, .. } => self.mouse_wheel(unit, delta.y),
+                egui::Event::Key {
+                    physical_key: Some(physical_key),
+                    pressed,
+                    repeat: false,
+                    ..
+                } => {
+                    if let Some(usage) = hid_usage(physical_key) {
+                        self.send_request(WorkerRequest::Key {
+                            down: pressed,
+                            usage,
+                        });
+                    }
+                }
                 _ => {}
             }
             if !self.capturing {
@@ -375,6 +398,115 @@ impl BthidApp {
             self.status = format!("Error: {error}; mouse control stopped");
         }
     }
+}
+
+// Maps a physical key to its USB HID keyboard usage (page 0x07). Physical keys keep the
+// target's own layout in charge, which is what a passthrough needs.
+fn hid_usage(key: egui::Key) -> Option<u8> {
+    use egui::Key::*;
+    Some(match key {
+        A => 0x04,
+        B => 0x05,
+        C => 0x06,
+        D => 0x07,
+        E => 0x08,
+        F => 0x09,
+        G => 0x0A,
+        H => 0x0B,
+        I => 0x0C,
+        J => 0x0D,
+        K => 0x0E,
+        L => 0x0F,
+        M => 0x10,
+        N => 0x11,
+        O => 0x12,
+        P => 0x13,
+        Q => 0x14,
+        R => 0x15,
+        S => 0x16,
+        T => 0x17,
+        U => 0x18,
+        V => 0x19,
+        W => 0x1A,
+        X => 0x1B,
+        Y => 0x1C,
+        Z => 0x1D,
+        Num1 => 0x1E,
+        Num2 => 0x1F,
+        Num3 => 0x20,
+        Num4 => 0x21,
+        Num5 => 0x22,
+        Num6 => 0x23,
+        Num7 => 0x24,
+        Num8 => 0x25,
+        Num9 => 0x26,
+        Num0 => 0x27,
+        Enter => 0x28,
+        Escape => 0x29,
+        Backspace => 0x2A,
+        Tab => 0x2B,
+        Space => 0x2C,
+        Minus => 0x2D,
+        Equals => 0x2E,
+        OpenBracket => 0x2F,
+        CloseBracket => 0x30,
+        Backslash => 0x31,
+        Semicolon => 0x33,
+        Quote => 0x34,
+        Backtick => 0x35,
+        Comma => 0x36,
+        Period => 0x37,
+        Slash => 0x38,
+        CapsLock => 0x39,
+        F1 => 0x3A,
+        F2 => 0x3B,
+        F3 => 0x3C,
+        F4 => 0x3D,
+        F5 => 0x3E,
+        F6 => 0x3F,
+        F7 => 0x40,
+        F8 => 0x41,
+        F9 => 0x42,
+        F10 => 0x43,
+        F11 => 0x44,
+        F12 => 0x45,
+        PrintScreen => 0x46,
+        ScrollLock => 0x47,
+        Pause => 0x48,
+        Insert => 0x49,
+        Home => 0x4A,
+        PageUp => 0x4B,
+        Delete => 0x4C,
+        End => 0x4D,
+        PageDown => 0x4E,
+        ArrowRight => 0x4F,
+        ArrowLeft => 0x50,
+        ArrowDown => 0x51,
+        ArrowUp => 0x52,
+        NumLock => 0x53,
+        IntlBackslash => 0x64,
+        F13 => 0x68,
+        F14 => 0x69,
+        F15 => 0x6A,
+        F16 => 0x6B,
+        F17 => 0x6C,
+        F18 => 0x6D,
+        F19 => 0x6E,
+        F20 => 0x6F,
+        F21 => 0x70,
+        F22 => 0x71,
+        F23 => 0x72,
+        F24 => 0x73,
+        ControlLeft => 0xE0,
+        ShiftLeft => 0xE1,
+        AltLeft => 0xE2,
+        SuperLeft => 0xE3,
+        ControlRight => 0xE4,
+        ShiftRight => 0xE5,
+        // AltRight is the release key of the capture and is never forwarded.
+        SuperRight => 0xE7,
+        _ => return None,
+    })
 }
 
 fn run_request(
@@ -394,6 +526,20 @@ fn run_request(
             _ => runtime.block_on(connection.send_mouse(action)),
         };
     }
+    if let WorkerRequest::Key { down, usage } = request {
+        let connection = connection
+            .as_ref()
+            .ok_or("Key passthrough requires a connection")?;
+        return runtime
+            .block_on(connection.send_passthrough_key_unacked(down, usage))
+            .map(|()| String::new());
+    }
+    if let WorkerRequest::ReleaseKeys = request {
+        let connection = connection
+            .as_ref()
+            .ok_or("Key passthrough requires a connection")?;
+        return runtime.block_on(connection.release_passthrough_keys());
+    }
     let (layout, text) = match &request {
         WorkerRequest::Connect(layout) => (*layout, None),
         WorkerRequest::SendText(layout, text) => (*layout, Some(text.clone())),
@@ -403,7 +549,9 @@ fn run_request(
         }
         WorkerRequest::SendKey(layout, _) => (*layout, None),
         WorkerRequest::SendCombo(layout, _, _) => (*layout, None),
-        WorkerRequest::Mouse(_) => unreachable!(),
+        WorkerRequest::Mouse(_) | WorkerRequest::Key { .. } | WorkerRequest::ReleaseKeys => {
+            unreachable!()
+        }
     };
 
     if connection.is_none() {
@@ -474,6 +622,15 @@ impl eframe::App for BthidApp {
             }
         }
 
+        // Released after capture ends, so keys held on the target do not stay down.
+        if self.release_keys_pending && !self.busy {
+            self.release_keys_pending = false;
+            if self.connected {
+                self.busy = true;
+                self.status = "Releasing keys...".to_owned();
+                self.send_request(WorkerRequest::ReleaseKeys);
+            }
+        }
         egui::CentralPanel::default().show(ui, |ui| {
             ui.heading("bthid");
 
