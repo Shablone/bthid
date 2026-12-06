@@ -7,6 +7,9 @@
 #include <USB.h>
 #include <USBHIDKeyboard.h>
 #include <USBHIDMouse.h>
+#include <algorithm>
+#include <cstdarg>
+#include <cstdlib>
 #include "mouse_commands.h"
 #include "text_keys.h"
 
@@ -15,13 +18,55 @@ namespace {
 constexpr char SERVICE_UUID[] = "6E400001-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr char RX_UUID[] = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr char TX_UUID[] = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
+constexpr char LOG_UUID[] = "6E400005-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr size_t MAX_TEXT_BYTES = 512;
+constexpr size_t LOG_CAPACITY = 4096;
+constexpr size_t LOG_CHUNK_BYTES = 180;
+constexpr size_t LOG_LINE_BYTES = 160;
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
 BLECharacteristic *txCharacteristic = nullptr;
 
+// Ring buffer of recent log lines; offsets are absolute byte counts so clients can page through it.
+char logRing[LOG_CAPACITY];
+size_t logWritten = 0;
+
 TargetLayout targetLayout = TargetLayout::US;
+
+void appendLogByte(char value) {
+  logRing[logWritten % LOG_CAPACITY] = value;
+  ++logWritten;
+}
+
+void logLine(const char *format, ...) {
+  char line[LOG_LINE_BYTES];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(line, sizeof(line), format, args);
+  va_end(args);
+
+  Serial.println(line);
+  for (const char *c = line; *c != '\0'; ++c) {
+    appendLogByte(*c);
+  }
+  appendLogByte('\n');
+}
+
+// Returns "<start>\n" followed by up to LOG_CHUNK_BYTES bytes, where start is the absolute offset actually sent.
+std::string readLog(size_t offset) {
+  const size_t oldest = logWritten > LOG_CAPACITY ? logWritten - LOG_CAPACITY : 0;
+  const size_t start = offset < oldest ? oldest : offset;
+  std::string response = std::to_string(start) + "\n";
+  if (start >= logWritten) {
+    return response;
+  }
+  const size_t count = std::min(logWritten - start, LOG_CHUNK_BYTES);
+  for (size_t i = 0; i < count; ++i) {
+    response += logRing[(start + i) % LOG_CAPACITY];
+  }
+  return response;
+}
 
 void notifyText(const char *message) {
   if (txCharacteristic != nullptr) {
@@ -102,11 +147,28 @@ bool sendText(const std::string &payload) {
 }
 
 class ServerCallbacks : public BLEServerCallbacks {
-  void onConnect(BLEServer *) override {}
+  void onConnect(BLEServer *, esp_ble_gatts_cb_param_t *param) override {
+    const uint8_t *peer = param->connect.remote_bda;
+    logLine("connect peer=%02X:%02X:%02X:%02X:%02X:%02X", peer[0], peer[1], peer[2], peer[3],
+            peer[4], peer[5]);
+  }
+
+  void onDisconnect(BLEServer *, esp_ble_gatts_cb_param_t *param) override {
+    logLine("disconnect reason=0x%02X", param->disconnect.reason);
+  }
 
   void onDisconnect(BLEServer *server) override {
     Mouse.release(MOUSE_ALL);
     server->getAdvertising()->start();
+  }
+};
+
+// The client writes the decimal byte offset it wants; the next read returns that chunk.
+class LogCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *characteristic) override {
+    const std::string value = characteristic->getValue();
+    const size_t offset = std::strtoul(value.c_str(), nullptr, 10);
+    characteristic->setValue(readLog(offset));
   }
 };
 
@@ -158,6 +220,10 @@ void setup() {
       BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
   rxCharacteristic->setCallbacks(new RxCallbacks());
 
+  BLECharacteristic *logCharacteristic = service->createCharacteristic(
+      LOG_UUID, BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE);
+  logCharacteristic->setCallbacks(new LogCallbacks());
+
   txCharacteristic = service->createCharacteristic(
       TX_UUID, BLECharacteristic::PROPERTY_NOTIFY);
   txCharacteristic->addDescriptor(new BLE2902());
@@ -171,6 +237,7 @@ void setup() {
   advertising->setMinPreferred(0x12);
   advertising->start();
 
+  logLine("boot");
   Serial.println("bthid ESP32-S3 smoke test ready");
 }
 
