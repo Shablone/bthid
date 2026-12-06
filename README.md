@@ -22,8 +22,8 @@ revision v0.2) with 4 MB flash, 2 MB embedded PSRAM, Wi-Fi, BLE and
 USB-Serial/JTAG. BLE is the primary controller link; Wi-Fi may be a later
 optional transport.
 
-The previous Arduino Leonardo/JDY-30/Classic-SPP work remains in the repository
-as a legacy proof and validation reference.
+The previous Arduino Leonardo/JDY-30/Classic-SPP work and its smoke-test
+firmware were removed from the tree. They remain in git history.
 
 ## Required features
 
@@ -44,10 +44,9 @@ steps rather than all at once.
 - [Protocol draft](docs/protocol.md) describes the logical device contract; wire
   framing is not decided yet.
 - [Current state](STATE.md) is the concise handoff/checkpoint for ongoing work.
-- [Rust host tools](host-probe/README.md) include the BLE controller and the
-  legacy SPP probe.
+- [Rust host tools](host-probe/README.md) include the BLE CLI and the egui GUI.
 
 Text input, special keys, combinations, mouse input and live capture (mouse and
 keyboard) are implemented. Passthrough keys are partly hardware-verified (Ctrl+C
-and Ctrl+V are not forwarded yet). Keepalive for held keys, keypad keys and
-reliable long-text transfer remain open.
+and Ctrl+V are not forwarded yet). KEY and TEXT keep keys held by passthrough.
+Keepalive for held keys, keypad keys and reliable long-text transfer remain open.

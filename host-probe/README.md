@@ -1,34 +1,9 @@
-# Bluetooth SPP host probe
+# bthid host tools
 
-This minimal Rust utility validates the desktop-to-device Bluetooth Classic
-serial link. It sends exactly `PING\n` and waits for `PONG`; it cannot send
-keyboard or mouse input.
+The `host-probe/` crate contains the reusable `BthidConnection` library, the
+`bthid` CLI and the egui GUI `bthid-gui`. They talk to the ESP32-S3 over BLE.
 
-The probe ignores and reports up to eight non-`PONG` lines because the JDY-30
-currently sends data to the firmware as soon as the SPP connection opens.
-
-## Linux
-
-Requires a running BlueZ `bluetoothd` and the Bluetooth device address. SDP
-currently reports RFCOMM channel 1 for the tested module:
-
-```sh
-cargo run -- AA:BB:CC:DD:EE:FF 1
-```
-
-The direct RFCOMM socket uses BlueZ through the `bluer` crate; no `/dev/rfcomm`
-device is required.
-
-## Windows
-
-Pair the module through Windows Bluetooth settings and identify its outgoing
-Bluetooth serial COM port. Then run:
-
-```powershell
-cargo run -- COM5
-```
-
-The Windows pairing and COM-port workflow has not yet been hardware-tested.
+Run unit tests with `cargo test --lib` from `host-probe/`.
 
 ## Native Rust CLI shell
 
@@ -47,20 +22,6 @@ Hardware verification on 2026-11-30:
 
 - Linux found `bthid-s3`, set DE, and received `ACK_DE` for `rust bthid cli`.
 - Linux set US and sent a known clipboard string; the Dongle returned `ACK_US`.
-
-## ESP32-S3 BLE text probe
-
-The `ble-probe` binary uses the cross-platform `btleplug` crate. It scans for
-the `bthid-s3` BLE name, discovers its Nordic-UART-style GATT service, sets a
-volatile target layout, and sends an optional UTF-8 text command:
-
-```sh
-cargo run --bin ble-probe -- DE "rust ok"
-cargo run --bin ble-probe -- US "test text"
-```
-
-The Linux path is hardware-verified. Windows support is prepared in the same
-crate but has not yet been hardware-tested.
 
 ## egui desktop shell
 

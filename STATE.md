@@ -2,7 +2,7 @@
 
 **Last updated:** 2026-12-06
 **Phase:** ESP32-S3 migration, live capture and passthrough
-**Implementation:** BLE text, mouse, KEY/COMBO and live capture (mouse and keyboard) are implemented on `main`. Passthrough is partly verified on hardware.
+**Implementation:** BLE text, mouse, KEY/COMBO and live capture (mouse and keyboard) are implemented on `main`. Passthrough is partly verified on hardware. Refactoring (legacy removal, desync fix) is in progress on `main`.
 **Branch:** `main` is unencrypted and documented. Pairing and encryption work is on `pairing-encryption`.
 
 ## Confirmed with the user
@@ -10,8 +10,8 @@
 - Target the newly purchased AYWHP ESP32-S3 Mini board.
 - Use BLE as the primary controller link.
 - Wi-Fi remains optional and is not required for the MVP.
-- The old Leonardo/JDY-30 Classic-SPP setup is retained as legacy reference
-  only.
+- The old Leonardo/JDY-30 Classic-SPP setup is removed from the tree and kept in
+  git history only.
 - Build a native Rust controller for Windows and Linux.
 - The legacy Windows application is confirmed by the user to work. The user
   has since built the Rust GUI on Windows; text, mouse and Windows-key input
@@ -154,19 +154,12 @@ but the same socket then failed to send with `NotConnected`. The value is not a
 reliable measurement of negotiated link security. Subsequent repeated SPP
 sessions also became intermittent; recheck after a clean device reconnect.
 
-## Host probe
+## Host tools
 
-The legacy PING-only Rust utility is in `host-probe/`. It uses `bluer` direct RFCOMM
-sockets on Linux and `serialport` for a paired COM port on Windows. The Linux
-probe passed against the connected board and reported the initial `ERR` line
-before succeeding on `PONG`. It has no keyboard or mouse commands. Unit tests
-passed, and the Windows target cross-compiles successfully.
+The `host-probe` crate contains the reusable BLE connection library, the `bthid`
+CLI and the egui GUI. The Classic-SPP probe and the `ble-probe` binary were
+removed; the `bthid` CLI replaces the probe.
 
-The host directory also contains the BLE library, CLI, and egui GUI. Run unit
-tests with `cargo test` from `host-probe/`. The Windows target cross-compiles
-successfully, and the user has run the Windows GUI against the ESP32-S3 for
-text and mouse input. Windows mouse capture and Windows BLE latency details
-have not been separately recorded here.
 
 The KEY/COMBO parser was checked locally with `g++ -std=c++11 -Wall -Wextra
 -Werror test/key_commands_test.cpp -o /tmp/bthid-key-commands-test` followed
@@ -290,8 +283,45 @@ Known issues and open work (2026-12-06):
   must mention the keyboard too.
 - Windows passthrough and the watchdog timing are untested.
 
+## Refactoring (2026-12-06)
+
+The user asked for a code quality assessment first, then refactoring at full
+scope, with legacy code removed. Commits on `main`, none pushed:
+
+- `70b62eb` removes the Leonardo smoke-test firmware.
+- Removes the SPP probe and the `ble-probe` binary (`bluer` and `serialport`
+  dropped from `host-probe`).
+- `4b25f4e` drops an unnecessary `mut` in `send_text`.
+- `64d9794` sets `setMaxPreferred(0x12)`. Before, `setMinPreferred(0x12)` was
+  called twice, so no maximum was set. The minimum stays at 0x06.
+- `4e34b53` merges the KEY and COMBO dispatch.
+- `f9fd9de` stops KEY and TEXT from calling `Keyboard.releaseAll()`. That call
+  released keys the host still held via passthrough. Taps now merge into the
+  passthrough snapshot, and TEXT returns `ERR_FULL` before typing if no key
+  slot is free.
+
+Still open: the GUI split, moving `hid_usage` into the lib, reworking
+`run_request`, and splitting `lib.rs`. The clippy warning about items after
+the test module in `bthid-gui.rs` is fixed by the GUI split.
+
+Legacy folders outside this repo (`BluetoothKeyboard` and
+`PlatformIO/BluetoothKeyboard`) are not touched. The user has said not to
+delete them.
+
+## setMaxPreferred and the encryption problem (open question)
+
+The user asked whether `64d9794` could relate to the encryption/reconnect
+problem. It changes only the advertised preferred connection interval
+(7.5–22.5 ms range instead of a single minimum of 22.5 ms). It does not touch
+bonding, keys or security, so it is unlikely to be the cause. It does change
+the timing the host negotiates, so it has to be tested on hardware:
+reconnect after a replug with the bond present, with and without the change.
+Not yet tested.
+
 ## Next actions
 
+0. Hardware-test the reconnect path with and without `setMaxPreferred`
+   (`64d9794`), to see whether the connection-interval change matters.
 1. Fix Ctrl+C/V forwarding in the GUI and verify the emitted HID sequence.
 2. Update the capture label to say mouse and keyboard are captured.
 3. Add the `KEEP` keepalive: firmware, native test, host lib, and GUI.
@@ -314,8 +344,8 @@ Known issues and open work (2026-12-06):
   guard against it.
 - Unacknowledged `KDOWN`/`KUP` writes can be lost under load. A lost `KUP`
   is released only by the watchdog.
-- `Keyboard.releaseAll()` in the text/key paths can desync with the passthrough
-  state if used during capture. The GUI avoids this during capture.
+- KEY and TEXT no longer call `Keyboard.releaseAll()` (fixed in `f9fd9de`), so
+  they keep host-held passthrough keys. Hardware-test this during capture.
 - The checked workspace does not contain `Keyboard_DE.h`.
 
 ## Context maintenance rules

@@ -90,7 +90,10 @@ Text line breaks (`LF`, `CRLF`, or standalone `CR`) each send one Enter key,
 including a trailing line break. Enter may submit a form or run a command on
 the target.
 Unsupported UTF-8 characters return an explicit `ERR_CHAR` notification.
-`PING` and `PONG` remain in the smoke-test firmware.
+`TEXT` checks for a free key slot before typing and returns `ERR_FULL` if none
+is free, so nothing is typed partially. `KEY` and `COMBO` also return
+`ERR_FULL` when no slot is free. The taps are added on top of the keys held by
+passthrough, which stay held. `PING` returns `PONG`.
 
 ## Diagnostic log (LOG characteristic)
 

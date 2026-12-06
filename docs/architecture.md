@@ -79,13 +79,11 @@ single Nordic-UART-style RX/TX GATT service as the first command transport, or
 an equivalent small custom service with explicit UUIDs.
 
 Bluetooth pairing is enabled or disabled independently of HID enumeration.
-The first smoke test should advertise without pairing and send only `PING`/
-`PONG`; actual HID input remains disabled until the USB and BLE state machines
-have been verified.
+The first milestone advertised without pairing and sent only `PING`/`PONG`;
+actual HID input stays gated on the USB and BLE state machines.
 
-Classic-SPP and JDY-30 experience remains relevant only to the old setup. The
-JDY-30 code and Linux RFCOMM probe must not be loaded into the ESP32-S3
-firmware path.
+The Classic-SPP and JDY-30 code was removed from the repository. It must not be
+loaded into the ESP32-S3 firmware path.
 
 Hardware verification on 2026-11-29 confirmed both main surfaces:
 
