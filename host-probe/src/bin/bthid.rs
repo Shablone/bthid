@@ -30,6 +30,10 @@ struct Args {
     #[arg(long)]
     clipboard: bool,
 
+    /// Print the dongle's in-RAM BLE event log; works without a bond
+    #[arg(long, conflicts_with_all = ["clipboard", "text"])]
+    log: bool,
+
     #[arg(trailing_var_arg = true)]
     text: Vec<String>,
 }
@@ -38,6 +42,14 @@ struct Args {
 async fn main() -> Result<(), Box<dyn Error>> {
     let args = Args::parse();
     let layout = TargetLayout::from(args.layout);
+
+    if args.log {
+        let connection =
+            BthidConnection::connect(DEFAULT_DEVICE_NAME, Duration::from_secs(4)).await?;
+        print!("{}", connection.read_log().await?);
+        connection.disconnect().await?;
+        return Ok(());
+    }
 
     let text = if args.clipboard {
         let mut clipboard = Clipboard::new()?;
