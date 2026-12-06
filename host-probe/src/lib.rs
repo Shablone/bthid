@@ -159,25 +159,35 @@ impl BthidConnection {
             }
         })
         .await;
+        // Keep discovery active through connect; BlueZ can abort bonded BLE
+        // connections when scanning stops first.
+        let connection_result = match search {
+            Ok(peripheral) => {
+                async {
+                    if !peripheral.is_connected().await? {
+                        peripheral
+                            .connect()
+                            .await
+                            .map_err(|error| format!("BLE link connection failed: {error}"))?;
+                    }
+                    Ok::<_, Box<dyn Error>>(peripheral)
+                }
+                .await
+            }
+            Err(error) => Err(error),
+        };
         let stop_result = central.stop_scan().await;
-        let peripheral = match (search, stop_result) {
+        let peripheral = match (connection_result, stop_result) {
             (Ok(peripheral), Ok(())) => peripheral,
             (Err(error), Ok(())) => return Err(error),
             (Ok(_), Err(error)) => return Err(error.into()),
-            (Err(search_error), Err(stop_error)) => {
+            (Err(connection_error), Err(stop_error)) => {
                 return Err(
-                    format!("{search_error}; failed to stop BLE scan: {stop_error}").into(),
+                    format!("{connection_error}; failed to stop BLE scan: {stop_error}").into(),
                 );
             }
         };
         drop(events);
-
-        if !peripheral.is_connected().await? {
-            peripheral
-                .connect()
-                .await
-                .map_err(|error| format!("BLE link connection failed: {error}"))?;
-        }
         Self::from_peripheral(peripheral).await
     }
 
