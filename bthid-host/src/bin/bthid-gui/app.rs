@@ -1,7 +1,7 @@
 use super::keys::{hid_usage, is_release_key};
 use super::mouse::{MOUSE_MOVE_INTERVAL, MouseQueue, PendingMouse, take_whole};
 use super::worker::{self, WorkerRequest, WorkerResponse};
-use bthid_host_probe::{MouseAction, TargetLayout};
+use bthid_host::{MouseAction, TargetLayout};
 use eframe::egui;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};

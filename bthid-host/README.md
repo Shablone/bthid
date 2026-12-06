@@ -1,9 +1,9 @@
 # bthid host tools
 
-The `host-probe/` crate contains the reusable `BthidConnection` library, the
+The `bthid-host/` crate contains the reusable `BthidConnection` library, the
 `bthid` CLI and the egui GUI `bthid-gui`. They talk to the ESP32-S3 over BLE.
 
-Run unit tests with `cargo test --lib` from `host-probe/`.
+Run unit tests with `cargo test --lib` from `bthid-host/`.
 
 ## Native Rust CLI shell
 

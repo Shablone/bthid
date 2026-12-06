@@ -1,5 +1,5 @@
 use arboard::Clipboard;
-use bthid_host_probe::{BthidConnection, DEFAULT_DEVICE_NAME, MouseAction, TargetLayout};
+use bthid_host::{BthidConnection, DEFAULT_DEVICE_NAME, MouseAction, TargetLayout};
 use eframe::egui;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};

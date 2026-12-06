@@ -506,7 +506,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "bthid-host-probe"
+name = "bthid-host"
 version = "0.1.0"
 dependencies = [
  "arboard",

@@ -44,7 +44,7 @@ steps rather than all at once.
 - [Protocol draft](docs/protocol.md) describes the logical device contract; wire
   framing is not decided yet.
 - [Current state](STATE.md) is the concise handoff/checkpoint for ongoing work.
-- [Rust host tools](host-probe/README.md) include the BLE CLI and the egui GUI.
+- [Rust host tools](bthid-host/README.md) include the BLE CLI and the egui GUI.
 
 Text input, special keys, combinations, mouse input and live capture (mouse and
 keyboard) are implemented. Passthrough keys are partly hardware-verified (Ctrl+C

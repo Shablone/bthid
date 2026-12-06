@@ -1,4 +1,4 @@
-use bthid_host_probe::MouseAction;
+use bthid_host::MouseAction;
 use std::collections::VecDeque;
 use std::time::Duration;
 

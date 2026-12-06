@@ -11,7 +11,7 @@ History lives in git; rationale for accepted decisions lives in
   HID and BLE GATT. Wi-Fi is not used.
 - Target PC: receives USB HID (keyboard and mouse), for example BIOS/UEFI input
   and desktop input.
-- Host: Rust tools in `host-probe/` for Windows and Linux. The crate contains
+- Host: Rust tools in `bthid-host/` for Windows and Linux. The crate contains
   a BLE library, the `bthid` CLI and the `bthid-gui` egui application.
 - Legacy Leonardo/JDY-30 Classic-SPP firmware and host probes are removed from
   the tree and exist only in git history.
@@ -78,7 +78,7 @@ Caution: do not send test keys until the target focus is safe.
 
 ## Host tools and invariants
 
-- `host-probe/` contains the BLE library (`lib.rs`), the `bthid` CLI and the
+- `bthid-host/` contains the BLE library (`lib.rs`), the `bthid` CLI and the
   `bthid-gui` application. The Classic-SPP probe and `ble-probe` are removed.
 - The GUI runs BLE work on a worker thread. `run_request` returns errors to the
   UI and does not panic on connection failures.
@@ -127,7 +127,7 @@ Caution: do not send test keys until the target focus is safe.
   - `g++ -std=c++17 -Wall -Wextra -pthread test/passthrough_keys_test.cpp -o /tmp/x && /tmp/x`
   - `text_keys_test` also needs `src/text_keys.cpp`.
   - `key_commands_test` and `mouse_commands_test` follow the same pattern.
-- Host: `cd host-probe && cargo fmt && cargo clippy --all-targets && cargo test --lib`
+- Host: `cd bthid-host && cargo fmt && cargo clippy --all-targets && cargo test --lib`
 - Windows cross-check: `cargo check --target x86_64-pc-windows-gnu --bins`
 
 Passing native and host tests do not replace USB or BLE hardware tests.
@@ -163,7 +163,7 @@ Refactoring on `main` covers: legacy removal, the
 passthrough desync fix, the `run_request` split, the clippy cleanup, the
 host library split into `protocol` (pure types and parsers) and `connection`
 (BLE connection and discovery), and the GUI split. `lib.rs` only declares
-modules and re-exports. The GUI lives in `host-probe/src/bin/bthid-gui/`:
+modules and re-exports. The GUI lives in `bthid-host/src/bin/bthid-gui/`:
 `main.rs` (entry), `app.rs` (state, input, view), `worker.rs` (BLE thread),
 `mouse.rs` (move queue) and `keys.rs` (egui key to HID usage).
 `hid_usage` maps `egui::Key`. It cannot move into the lib, which has no egui

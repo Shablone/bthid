@@ -3,7 +3,7 @@ use clap::{Parser, ValueEnum};
 use std::error::Error;
 use std::time::Duration;
 
-use bthid_host_probe::{BthidConnection, DEFAULT_DEVICE_NAME, TargetLayout};
+use bthid_host::{BthidConnection, DEFAULT_DEVICE_NAME, TargetLayout};
 
 #[derive(Clone, Copy, Debug, ValueEnum)]
 enum LayoutArg {
