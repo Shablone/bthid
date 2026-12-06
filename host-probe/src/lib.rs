@@ -14,7 +14,17 @@ pub const DEFAULT_DEVICE_NAME: &str = "bthid-s3";
 pub const RX_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400002_B5A3_F393_E0A9_E50E24DCCA9E);
 pub const TX_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400003_B5A3_F393_E0A9_E50E24DCCA9E);
 pub const PAIR_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400004_B5A3_F393_E0A9_E50E24DCCA9E);
+pub const LOG_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400005_B5A3_F393_E0A9_E50E24DCCA9E);
 pub const SERVICE_UUID: Uuid = Uuid::from_u128(0x6E400001_B5A3_F393_E0A9_E50E24DCCA9E);
+
+fn parse_log_chunk(value: &[u8]) -> Result<(usize, &[u8]), Box<dyn Error>> {
+    let newline = value
+        .iter()
+        .position(|byte| *byte == b'\n')
+        .ok_or("Log chunk has no offset header")?;
+    let start = std::str::from_utf8(&value[..newline])?.parse::<usize>()?;
+    Ok((start, &value[newline + 1..]))
+}
 
 fn validate_response(value: &[u8], expected: &[&str]) -> Result<String, Box<dyn Error>> {
     let response = std::str::from_utf8(value)?;
@@ -342,6 +352,34 @@ impl BthidConnection {
         validate_response(&response.value, &["ACK_MOUSE"])
     }
 
+    pub async fn read_log(&self) -> Result<String, Box<dyn Error>> {
+        let log = self
+            .peripheral
+            .characteristics()
+            .into_iter()
+            .find(|characteristic| {
+                characteristic.uuid == LOG_CHARACTERISTIC_UUID
+                    && characteristic.service_uuid == SERVICE_UUID
+            })
+            .ok_or("LOG characteristic not found; update the firmware")?;
+
+        let mut log_bytes = Vec::new();
+        let mut offset = 0;
+        loop {
+            self.peripheral
+                .write(&log, offset.to_string().as_bytes(), WriteType::WithResponse)
+                .await?;
+            let value = self.peripheral.read(&log).await?;
+            let (start, chunk) = parse_log_chunk(&value)?;
+            if chunk.is_empty() {
+                break;
+            }
+            log_bytes.extend_from_slice(chunk);
+            offset = start + chunk.len();
+        }
+        Ok(String::from_utf8_lossy(&log_bytes).into_owned())
+    }
+
     pub async fn disconnect(&self) -> Result<(), Box<dyn Error>> {
         self.peripheral.disconnect().await?;
         Ok(())
@@ -351,8 +389,8 @@ impl BthidConnection {
 #[cfg(test)]
 mod tests {
     use super::{
-        MouseAction, discard_ready_events, validate_pairing_response, validate_response,
-        wait_for_match,
+        MouseAction, discard_ready_events, parse_log_chunk, validate_pairing_response,
+        validate_response, wait_for_match,
     };
     use futures::{StreamExt, channel::mpsc, stream};
     use std::error::Error;
@@ -392,6 +430,14 @@ mod tests {
         assert!(validate_response(b"ERR_KEY", &["ACK_KEY"]).is_err());
         assert!(validate_response(b"ACK_COMBO", &["ACK_KEY"]).is_err());
         assert!(validate_response(&[0xff], &["ACK_KEY"]).is_err());
+    }
+
+    #[test]
+    fn log_chunk_splits_offset_header_from_text() {
+        let (start, chunk) = parse_log_chunk(b"1200\nboot bonds=1\n").unwrap();
+        assert_eq!(start, 1200);
+        assert_eq!(chunk, b"boot bonds=1\n");
+        assert!(parse_log_chunk(b"no header").is_err());
     }
 
     #[test]
