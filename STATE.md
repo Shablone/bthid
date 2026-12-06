@@ -159,15 +159,16 @@ Passing native and host tests do not replace USB or BLE hardware tests.
 
 ## Refactoring
 
-Refactoring is in progress on `main`. Completed: legacy removal, the
-passthrough desync fix, the `run_request` split, the clippy cleanup and the
+Refactoring on `main` covers: legacy removal, the
+passthrough desync fix, the `run_request` split, the clippy cleanup, the
 host library split into `protocol` (pure types and parsers) and `connection`
-(BLE connection and discovery). `lib.rs` only declares modules and re-exports.
-Open:
-
-- Split the GUI (`bthid-gui.rs`) into worker, mouse, keys and app modules.
-- `hid_usage` maps `egui::Key`. It cannot move into the lib, which has no egui
-  dependency. It stays in the GUI layer.
+(BLE connection and discovery), and the GUI split. `lib.rs` only declares
+modules and re-exports. The GUI lives in `host-probe/src/bin/bthid-gui/`:
+`main.rs` (entry), `app.rs` (state, input, view), `worker.rs` (BLE thread),
+`mouse.rs` (move queue) and `keys.rs` (egui key to HID usage).
+`hid_usage` maps `egui::Key`. It cannot move into the lib, which has no egui
+dependency. It stays in the GUI layer.
+Open: none.
 
 Refactors keep behavior unchanged and are verified with the build and test
 commands above.
