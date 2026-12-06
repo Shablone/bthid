@@ -35,7 +35,8 @@ still need validation.
    Hyper-V/VMware. The AltGr key is the host key that releases capture.
    Capture is released on focus loss. Order: mouse capture first, then
    keyboard; keyboard is window-scoped initially (no global hook for Win or
-   Alt+Tab). Live keyboard waits until BLE pairing/bonding is decided.
+   Alt+Tab). Pairing/bonding is deferred, so live keyboard input runs over the unencrypted
+BLE link on `main` (see Security and legacy behavior).
 10. **Keyboard modes (to evaluate):** *typing mode* sends typed characters
     (`Event::Text`) via the existing layout-translated `TEXT:`, with special
     keys via `KEY:`/`COMBO:`; *passthrough mode* sends physical key down/up
@@ -134,6 +135,10 @@ be reported rather than silently substituted or typed incorrectly.
 
 ### Security and legacy behavior
 
+Current BLE state on `main`: the link is unencrypted and unauthenticated, with
+no bonding or PIN pairing. Any BLE device in range can send input. PIN pairing
+and bonding work is kept on branch `pairing-encryption`.
+
 The old project contains a custom encryption mechanism. Do not carry that
 mechanism forward as security: it is not a substitute for a reviewed protocol.
 The Linux RFCOMM smoke test connected without an explicit pairing step; this
@@ -161,7 +166,8 @@ These are implementation stages, not cuts to the required feature set.
 ## Open decisions and validation gates
 
 - Exact AYWHP board GPIO/pin and reset/boot behavior.
-- BLE pairing, bonding, and authorization requirements.
+- BLE pairing, bonding, and authorization requirements (deferred; see
+  branch `pairing-encryption`).
 - Source and behavior of the legacy `Keyboard_DE.h` dependency.
 - Supported character set, layout tables, text chunk size, and serial throughput.
 - Protocol framing, encoding, version negotiation, and response format.

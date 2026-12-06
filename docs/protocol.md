@@ -8,6 +8,10 @@ characteristic and receives responses/status through one TX characteristic.
 GATT writes do not imply a byte stream, so each write is one complete framed
 operation.
 
+On `main` the GATT link is unencrypted and unauthenticated. The RX
+characteristic accepts writes from any BLE client, so these commands are not
+protected against nearby devices.
+
 The Leonardo/JDY-30 Classic-SPP transport was a legacy proof. It is not the
 ESP32-S3 wire protocol.
 

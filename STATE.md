@@ -240,10 +240,22 @@ forwarded, right Ctrl releases capture (now AltGr, for tablets without right
 Ctrl), and the sensitivity feels right.
 Windows and Wayland remain untested.
 
+## BLE security decision (2026-12-06)
+
+`main` runs the BLE link unencrypted and unauthenticated. The firmware has no
+bonding, no PIN pairing and no security parameters, and the GATT
+characteristics require no encryption. Any BLE device in range can send
+commands, including keyboard input. This is accepted for now as a development
+step.
+
+PIN pairing, bonding and encryption work lives on branch `pairing-encryption`
+and is not merged. The open problem there: after a replug, reconnecting to a
+bonded host fails with `le-connection-abort-by-local`; the dongle never answers
+`LE Start Encryption`. Re-open this decision when that path works.
+
 ## Next actions
 
-0. Decide pairing/bonding, then evaluate typing versus passthrough keyboard
-   modes.
+0. Evaluate typing versus passthrough keyboard modes.
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
@@ -253,7 +265,8 @@ Windows and Wayland remain untested.
 
 ## Open risks and decisions
 
-- BLE pairing/bonding policy is not decided.
+- BLE link on `main` is unencrypted and unauthenticated (see the BLE security
+  decision above). Pairing/bonding is deferred to branch `pairing-encryption`.
 - BLE MTU, GATT framing, and application packaging remain open.
 - Unacknowledged `M:` moves can let a late move ACK be read as the ACK of a
   following click. This has not been observed, but the click path does not
