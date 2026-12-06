@@ -21,13 +21,15 @@ constexpr char TX_UUID[] = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr char PAIR_UUID[] = "6E400004-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr size_t MAX_TEXT_BYTES = 512;
 
-constexpr uint32_t PAIRING_WINDOW_MS = 60000;
+constexpr uint32_t PAIRING_WINDOW_MS = 120000;
 constexpr uint32_t PIN_MODULUS = 1000000;
 
 constexpr uint16_t BLINK_UNIT_MS = 200;
 constexpr uint16_t BLINK_LONG_MS = 800;
 constexpr uint16_t DIGIT_GAP_MS = 800;
 constexpr uint16_t REPEAT_GAP_MS = 2000;
+constexpr uint16_t START_BLINK_MS = 300;
+constexpr uint16_t START_PAUSE_MS = 2000;
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
@@ -38,6 +40,7 @@ TargetLayout targetLayout = TargetLayout::US;
 struct BlinkStep {
   bool on;
   uint16_t ms;
+  bool green;
 };
 
 volatile bool pairingActive = false;
@@ -48,30 +51,39 @@ size_t blinkIndex = 0;
 bool ledOn = false;
 std::vector<BlinkStep> blinkPattern;
 
-void setLed(bool on) {
+void setLed(bool on, bool green = false) {
   ledOn = on;
-  neopixelWrite(RGB_BUILTIN, on ? 32 : 0, on ? 32 : 0, on ? 32 : 0);
+  if (!on) {
+    neopixelWrite(RGB_BUILTIN, 0, 0, 0);
+  } else if (green) {
+    neopixelWrite(RGB_BUILTIN, 0, 48, 0);
+  } else {
+    neopixelWrite(RGB_BUILTIN, 32, 32, 32);
+  }
 }
 
-// Each digit is shown as blinks: 0 is one long blink, n is n short blinks.
+// Each cycle starts with a green blink and a pause. Each digit is shown as
+// blinks: 0 is one long blink, n is n short blinks.
 std::vector<BlinkStep> buildBlinkPattern(uint32_t pin) {
   std::vector<BlinkStep> steps;
+  steps.push_back({true, START_BLINK_MS, true});
+  steps.push_back({false, START_PAUSE_MS, false});
   char digits[7];
   snprintf(digits, sizeof(digits), "%06lu", static_cast<unsigned long>(pin));
   for (const char digit : digits) {
     const int value = digit - '0';
     if (value == 0) {
-      steps.push_back({true, BLINK_LONG_MS});
+      steps.push_back({true, BLINK_LONG_MS, false});
     }
     for (int blink = 0; blink < value; ++blink) {
-      steps.push_back({true, BLINK_UNIT_MS});
+      steps.push_back({true, BLINK_UNIT_MS, false});
       if (blink + 1 < value) {
-        steps.push_back({false, BLINK_UNIT_MS});
+        steps.push_back({false, BLINK_UNIT_MS, false});
       }
     }
-    steps.push_back({false, DIGIT_GAP_MS});
+    steps.push_back({false, DIGIT_GAP_MS, false});
   }
-  steps.push_back({false, REPEAT_GAP_MS});
+  steps.push_back({false, REPEAT_GAP_MS, false});
   return steps;
 }
 
@@ -114,7 +126,7 @@ void updateStatusLed() {
   }
   blinkIndex = (blinkIndex + 1) % blinkPattern.size();
   const BlinkStep &step = blinkPattern[blinkIndex];
-  setLed(step.on);
+  setLed(step.on, step.green);
   nextBlinkAtMs = now + step.ms;
 }
 
@@ -203,6 +215,8 @@ class SecurityCallbacks : public BLESecurityCallbacks {
   bool onConfirmPIN(uint32_t) override { return false; }
 
   void onAuthenticationComplete(esp_ble_auth_cmpl_t result) override {
+    Serial.printf("auth success=%d fail_reason=0x%x bonds=%d\n", result.success,
+                  result.fail_reason, esp_ble_get_bond_device_num());
     if (result.success) {
       stopPairing();
     }
@@ -215,6 +229,7 @@ class PairCallbacks : public BLECharacteristicCallbacks {
       notifyText("ERR_COMMAND");
       return;
     }
+    Serial.printf("PAIR request, bonds=%d\n", esp_ble_get_bond_device_num());
     if (hasBonds()) {
       notifyText("ERR_PAIRING_CLOSED");
       return;
@@ -273,6 +288,7 @@ void setup() {
   setLed(false);
 
   BLEDevice::init("bthid-s3");
+  Serial.printf("boot, bonds=%d\n", esp_ble_get_bond_device_num());
 
   BLESecurity security;
   security.setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);
