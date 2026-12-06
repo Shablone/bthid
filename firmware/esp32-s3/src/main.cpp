@@ -13,6 +13,7 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 #include "mouse_commands.h"
 #include "text_keys.h"
 
@@ -101,7 +102,24 @@ void stopPairing() {
   setStaticPasskey(newPin());
 }
 
+// A new pairing replaces the host's keys, so stale bonds on the dongle would only break reconnects.
+void clearBonds() {
+  int count = esp_ble_get_bond_device_num();
+  if (count <= 0) {
+    return;
+  }
+  std::vector<esp_ble_bond_dev_t> devices(count);
+  if (esp_ble_get_bond_device_list(&count, devices.data()) != ESP_OK) {
+    return;
+  }
+  for (int i = 0; i < count; i++) {
+    esp_ble_remove_bond_device(devices[i].bd_addr);
+  }
+  logLine("bonds cleared count=%d", count);
+}
+
 bool startPairing() {
+  clearBonds();
   pairingPin = newPin();
   if (!setStaticPasskey(pairingPin)) {
     pairingPin = 0;

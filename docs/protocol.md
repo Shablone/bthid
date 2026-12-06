@@ -67,8 +67,8 @@ connection. It may use a UI default, but the user can change it for the next
 target PC at any time. The Dongle does not persist this setting across reboots.
 
 Pairing uses a separate unencrypted PAIR characteristic. The write `PAIR`
-requests a new random 6-digit passkey, even if a bond exists. Existing bonds are
-kept; a new pairing adds or replaces the bond for the pairing host. The dongle
+requests a new random 6-digit passkey, even if a bond exists. All existing bonds
+are removed first, so the new pairing replaces the host's keys. The dongle
 types the passkey over USB HID and replies `PIN_SENT` on TX; it is not sent over
 BLE. The passkey is valid for 120 seconds. A new request replaces the previous
 passkey. The digits go to the focused field on the USB-connected PC. The
