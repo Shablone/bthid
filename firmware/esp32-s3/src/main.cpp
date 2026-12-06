@@ -65,20 +65,20 @@ void logLine(const char *format, ...) {
   appendLogByte('\n');
 }
 
-// Returns up to LOG_CHUNK_BYTES starting at an absolute offset, clamped to bytes still in the ring.
+// Returns "<start>\n" followed by up to LOG_CHUNK_BYTES bytes, where start is the absolute offset actually sent.
 std::string readLog(size_t offset) {
   const size_t oldest = logWritten > LOG_CAPACITY ? logWritten - LOG_CAPACITY : 0;
   const size_t start = offset < oldest ? oldest : offset;
+  std::string response = std::to_string(start) + "\n";
   if (start >= logWritten) {
-    return {};
+    return response;
   }
   const size_t count = std::min(logWritten - start, LOG_CHUNK_BYTES);
-  std::string chunk;
-  chunk.reserve(count);
+  response.reserve(response.size() + count);
   for (size_t i = 0; i < count; ++i) {
-    chunk += logRing[(start + i) % LOG_CAPACITY];
+    response += logRing[(start + i) % LOG_CAPACITY];
   }
-  return chunk;
+  return response;
 }
 
 uint32_t newPin() {
