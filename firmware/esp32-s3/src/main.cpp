@@ -11,6 +11,7 @@
 #include <cstdarg>
 #include <cstdlib>
 #include "mouse_commands.h"
+#include "passthrough_keys.h"
 #include "text_keys.h"
 
 namespace {
@@ -33,6 +34,7 @@ char logRing[LOG_CAPACITY];
 size_t logWritten = 0;
 
 TargetLayout targetLayout = TargetLayout::US;
+PassthroughKeys passthroughKeys;
 
 void appendLogByte(char value) {
   logRing[logWritten % LOG_CAPACITY] = value;
@@ -146,6 +148,28 @@ bool sendText(const std::string &payload) {
   return true;
 }
 
+void sendPassthroughReport(const PassthroughReport &state) {
+  KeyReport report{};
+  report.modifiers = state.modifiers;
+  std::copy(state.keys, state.keys + PASSTHROUGH_MAX_KEYS, report.keys);
+  Keyboard.sendReport(&report);
+}
+
+// Key events are not acknowledged; errors are still reported so the host can see them.
+void handlePassthroughKey(const std::string &payload) {
+  PassthroughCommand command{};
+  if (!parsePassthroughCommand(payload, command)) {
+    notifyText("ERR_KEY");
+    return;
+  }
+  const uint32_t now = millis();
+  if (!command.down) {
+    passthroughKeys.release(command.usage, now, sendPassthroughReport);
+  } else if (!passthroughKeys.press(command.usage, now, sendPassthroughReport)) {
+    notifyText("ERR_FULL");
+  }
+}
+
 class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer *, esp_ble_gatts_cb_param_t *param) override {
     const uint8_t *peer = param->connect.remote_bda;
@@ -159,6 +183,7 @@ class ServerCallbacks : public BLEServerCallbacks {
 
   void onDisconnect(BLEServer *server) override {
     Mouse.release(MOUSE_ALL);
+    passthroughKeys.releaseAll(sendPassthroughReport);
     server->getAdvertising()->start();
   }
 };
@@ -193,6 +218,11 @@ class RxCallbacks : public BLECharacteristicCallbacks {
       sendKeyCommand(value);
     } else if (value.rfind("M:", 0) == 0 || value.rfind("CLICK:", 0) == 0) {
       sendMouseCommand(value);
+    } else if (value.rfind("KDOWN:", 0) == 0 || value.rfind("KUP:", 0) == 0) {
+      handlePassthroughKey(value);
+    } else if (value == "RELEASE") {
+      passthroughKeys.releaseAll(sendPassthroughReport);
+      notifyText("ACK_RELEASE");
     } else if (value == "PING") {
       txCharacteristic->setValue(std::string("PONG"));
       txCharacteristic->notify();
@@ -242,5 +272,8 @@ void setup() {
 }
 
 void loop() {
+  if (passthroughKeys.releaseIfStale(millis(), sendPassthroughReport)) {
+    logLine("passthrough watchdog released keys");
+  }
   delay(100);
 }
