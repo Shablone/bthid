@@ -77,6 +77,15 @@ the target.
 Unsupported UTF-8 characters return an explicit `ERR_CHAR` notification.
 `PING` and `PONG` remain in the smoke-test firmware.
 
+## Diagnostic log (LOG characteristic)
+
+The LOG characteristic (`6E400005-…`) is readable and writable without pairing.
+It returns the dongle's in-RAM event lines (`boot`, `connect peer=`,
+`disconnect reason=`). The client writes a decimal byte offset, then reads a
+chunk: `<start>\n` followed by up to 180 bytes of log text. `start` is the
+offset actually sent, which is clamped to the oldest byte still in the 4 KiB
+ring buffer. An empty chunk means the client has reached the end.
+
 ## Logical operations
 
 The protocol needs to represent:
