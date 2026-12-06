@@ -259,6 +259,15 @@ The user chose typing mode first. The GUI text field has a "Send on Enter"
 option: Enter sends the text, Shift+Enter inserts a line break. Passthrough
 (physical key down/up) follows as a second mode.
 
+## Passthrough decision (2026-12-06)
+
+Passthrough runs only in live capture, and capture is one mode for mouse and
+keyboard. AltGr releases capture and is not forwarded. The stuck-key watchdog
+runs in the firmware with 5 s. Firmware (`KDOWN`/`KUP`/`RELEASE`), host lib and
+GUI are implemented. Hardware test on the target PC is still open. Open point:
+a key held longer than 5 s without new events is released early; a host
+keepalive would fix this.
+
 ## Next actions
 
 0. Hardware-test "Send on Enter" on Linux and Windows; then design passthrough.

@@ -60,6 +60,21 @@ API does not expose report delivery, so an ACK does not prove that the target
 processed the movement or click. Held buttons, dragging, and horizontal
 scrolling are not implemented.
 
+Passthrough commands send physical keys without layout translation, so the
+target's own layout decides the characters. The argument is the HID keyboard
+usage (page 0x07) in two hex digits, from `04` through `E7`:
+
+- `KDOWN:<usage>` presses a key and `KUP:<usage>` releases it. Modifiers
+  use `E0` through `E7`.
+- `RELEASE` releases all keys and modifiers and returns `ACK_RELEASE`.
+
+`KDOWN` and `KUP` are not acknowledged, like `M:` moves. A malformed usage
+returns `ERR_KEY`; a press with all six key slots taken returns `ERR_FULL`.
+The firmware tracks held keys and modifiers and releases all of them on BLE
+disconnect, on `RELEASE`, and when no passthrough event arrives for 5 s. A key
+held longer than 5 s without new events is released early, and auto-repeat is
+not sent.
+
 The firmware validates a complete text command before typing it. An
 unsupported or incomplete UTF-8 character produces `ERR_CHAR` without typing
 any of that command. This does not make USB delivery atomic: a disconnect or

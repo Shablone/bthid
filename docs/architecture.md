@@ -30,19 +30,20 @@ still need validation.
 8. **Initial mouse control:** an opt-in GUI area forwards relative movement,
    left/right clicks and vertical scrolling. Dragging and middle-click are
    deferred. Desktop and BIOS/UEFI are intended targets, pending testing.
-9. **Live capture (planned):** an optional capture mode grabs the pointer
-   (raw relative motion, hidden cursor) and, later, keyboard input, similar to
-   Hyper-V/VMware. The AltGr key is the host key that releases capture.
-   Capture is released on focus loss. Order: mouse capture first, then
-   keyboard; keyboard is window-scoped initially (no global hook for Win or
-   Alt+Tab). Pairing/bonding is deferred, so live keyboard input runs over the unencrypted
-BLE link on `main` (see Security and legacy behavior).
+9. **Live capture:** one capture mode grabs the pointer (raw relative motion,
+   hidden cursor) and forwards mouse and keyboard input, similar to
+   Hyper-V/VMware. AltGr releases capture and is not forwarded. Capture is
+   released on focus loss and its held keys are released on the target. Keyboard
+   input is window-scoped (no global hook for Win or Alt+Tab). Pairing/bonding is
+   deferred, so live input runs over the unencrypted BLE link on `main` (see
+   Security and legacy behavior).
 10. **Keyboard modes:** *typing mode* sends the text field content via the
     layout-translated `TEXT:`, with special keys via `KEY:`/`COMBO:`. In the GUI
     it is the "Send on Enter" option: Enter sends, Shift+Enter inserts a line
-    break that the target receives as Enter. *Passthrough mode* (planned next)
-    sends physical key down/up without layout translation and needs new stateful
-    commands plus stuck-key protection.
+    break that the target receives as Enter. *Passthrough mode* is used only
+    during live capture. It sends physical key down/up (`KDOWN`/`KUP`) without
+    layout translation, so the target layout decides the characters. Stuck keys
+    are released by a 5 s firmware watchdog, on disconnect and by `RELEASE`.
 
 ## Component boundaries
 
