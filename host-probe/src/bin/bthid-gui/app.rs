@@ -1,112 +1,12 @@
-#![windows_subsystem = "windows"]
-
-use arboard::Clipboard;
+use super::keys::{hid_usage, is_release_key};
+use super::mouse::{MOUSE_MOVE_INTERVAL, MouseQueue, PendingMouse, take_whole};
+use super::worker::{self, WorkerRequest, WorkerResponse};
+use bthid_host_probe::{MouseAction, TargetLayout};
 use eframe::egui;
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
-use std::thread;
-use std::time::Duration;
 
-// Spacing between unacknowledged mouse moves; queued motion is coalesced in between.
-const MOUSE_MOVE_INTERVAL: Duration = Duration::from_millis(20);
-
-use bthid_host_probe::{BthidConnection, DEFAULT_DEVICE_NAME, MouseAction, TargetLayout};
-
-// Returns the whole units accumulated in `remainder` after adding `delta`.
-fn take_whole(remainder: &mut f32, delta: f32) -> i32 {
-    *remainder += delta;
-    let whole = remainder.trunc();
-    *remainder -= whole;
-    whole as i32
-}
-
-enum WorkerRequest {
-    Connect(TargetLayout),
-    SendText(TargetLayout, String),
-    SendClipboard(TargetLayout),
-    SendKey(TargetLayout, String),
-    SendCombo(TargetLayout, Vec<String>, String),
-    Mouse(MouseAction),
-    Key { down: bool, usage: u8 },
-    ReleaseKeys,
-}
-
-enum WorkerResponse {
-    Status {
-        message: String,
-        ok: bool,
-        mouse: bool,
-    },
-}
-
-#[derive(Debug, PartialEq, Eq)]
-enum PendingMouse {
-    Move(i32, i32, i32),
-    Click(MouseAction),
-}
-
-#[derive(Default)]
-struct MouseQueue(VecDeque<PendingMouse>);
-
-impl MouseQueue {
-    fn push_move(&mut self, x: i32, y: i32, wheel: i32) -> Result<(), &'static str> {
-        if x == 0 && y == 0 && wheel == 0 {
-            return Ok(());
-        }
-        if [x, y, wheel]
-            .iter()
-            .any(|value| value.unsigned_abs() > 4096)
-        {
-            return Err("Mouse input is arriving faster than it can be sent");
-        }
-        if let Some(PendingMouse::Move(px, py, pw)) = self.0.back_mut() {
-            let next = (*px + x, *py + y, *pw + wheel);
-            if next.0.abs() > 4096 || next.1.abs() > 4096 || next.2.abs() > 4096 {
-                return Err("Mouse input is arriving faster than it can be sent");
-            }
-            (*px, *py, *pw) = next;
-            return Ok(());
-        }
-        self.push(PendingMouse::Move(x, y, wheel))
-    }
-
-    fn push(&mut self, event: PendingMouse) -> Result<(), &'static str> {
-        if self.0.len() >= 32 {
-            return Err("Mouse input queue is full");
-        }
-        self.0.push_back(event);
-        Ok(())
-    }
-
-    fn pop(&mut self) -> Option<MouseAction> {
-        match self.0.front_mut()? {
-            PendingMouse::Click(action) => {
-                let action = *action;
-                self.0.pop_front();
-                Some(action)
-            }
-            PendingMouse::Move(x, y, wheel) => {
-                let take = |value: &mut i32| {
-                    let part = (*value).clamp(-127, 127);
-                    *value -= part;
-                    part as i8
-                };
-                let action = MouseAction::Move {
-                    x: take(x),
-                    y: take(y),
-                    wheel: take(wheel),
-                };
-                if *x == 0 && *y == 0 && *wheel == 0 {
-                    self.0.pop_front();
-                }
-                Some(action)
-            }
-        }
-    }
-}
-
-struct BthidApp {
+pub(crate) struct BthidApp {
     layout: TargetLayout,
     text: String,
     send_on_enter: bool,
@@ -131,69 +31,10 @@ struct BthidApp {
 }
 
 impl BthidApp {
-    fn new(cc: &eframe::CreationContext<'_>) -> Self {
-        let (request_tx, request_rx) = mpsc::channel();
-        let (response_tx, response_rx) = mpsc::channel();
-        let egui_ctx = cc.egui_ctx.clone();
-
+    pub(crate) fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let move_in_flight = Arc::new(AtomicBool::new(false));
-        let worker_move_in_flight = Arc::clone(&move_in_flight);
-        thread::spawn(move || {
-            let runtime = match tokio::runtime::Runtime::new() {
-                Ok(runtime) => runtime,
-                Err(error) => {
-                    let _ = response_tx.send(WorkerResponse::Status {
-                        message: format!("Error: failed to create async runtime: {error}"),
-                        ok: false,
-                        mouse: false,
-                    });
-                    egui_ctx.request_repaint();
-                    return;
-                }
-            };
-            let mut connection: Option<BthidConnection> = None;
-            let mut active_layout: Option<TargetLayout> = None;
-
-            while let Ok(request) = request_rx.recv() {
-                let started = std::time::Instant::now();
-                let mouse = matches!(request, WorkerRequest::Mouse(_));
-                let move_request =
-                    matches!(request, WorkerRequest::Mouse(MouseAction::Move { .. }));
-                let unacked = move_request || matches!(request, WorkerRequest::Key { .. });
-                let result = run_request(&runtime, &mut connection, &mut active_layout, request);
-                let ok = result.is_ok();
-                if move_request {
-                    worker_move_in_flight.store(false, Ordering::Release);
-                }
-                if unacked && ok {
-                    egui_ctx.request_repaint();
-                    continue;
-                }
-                let message = match result {
-                    Ok(message) => message,
-                    Err(error) => {
-                        active_layout = None;
-                        if let Some(old_connection) = connection.take()
-                            && let Err(disconnect_error) =
-                                runtime.block_on(old_connection.disconnect())
-                        {
-                            format!("Error: {error}; disconnect failed: {disconnect_error}")
-                        } else {
-                            format!("Error: {error}")
-                        }
-                    }
-                };
-                let elapsed = started.elapsed();
-                let message = format!("{message} ({:.1}s)", elapsed.as_secs_f64());
-                if response_tx
-                    .send(WorkerResponse::Status { message, ok, mouse })
-                    .is_err()
-                {
-                    break;
-                }
-                egui_ctx.request_repaint();
-            }
-        });
+        let (request_tx, response_rx) =
+            worker::spawn(cc.egui_ctx.clone(), Arc::clone(&move_in_flight));
 
         Self {
             layout: TargetLayout::De,
@@ -247,10 +88,14 @@ impl BthidApp {
             self.release_keys_pending = true;
         }
         self.capturing = false;
-        self.mouse_queue.0.clear();
+        self.mouse_queue.clear();
+        self.reset_pointer();
+        self.wheel_remainder = 0.0;
+    }
+
+    fn reset_pointer(&mut self) {
         self.mouse_pos = None;
         self.mouse_remainder = egui::Vec2::ZERO;
-        self.wheel_remainder = 0.0;
         self.mouse_left_pressed = false;
         self.mouse_right_pressed = false;
     }
@@ -307,7 +152,7 @@ impl BthidApp {
         if !(self.mouse_enabled || self.capturing) {
             return;
         }
-        match self.mouse_queue.0.front() {
+        match self.mouse_queue.front() {
             None => {}
             Some(PendingMouse::Move(..)) => {
                 // The worker wakes the UI when the previous move is written, so
@@ -351,7 +196,7 @@ impl BthidApp {
                     physical_key,
                     pressed: true,
                     ..
-                } if key == egui::Key::AltRight || physical_key == Some(egui::Key::AltRight) => {
+                } if is_release_key(key, physical_key) => {
                     self.release_capture();
                     return;
                 }
@@ -398,210 +243,6 @@ impl BthidApp {
             self.status = format!("Error: {error}; mouse control stopped");
         }
     }
-}
-
-// Maps a physical key to its USB HID keyboard usage (page 0x07). Physical keys keep the
-// target's own layout in charge, which is what a passthrough needs.
-fn hid_usage(key: egui::Key) -> Option<u8> {
-    use egui::Key::*;
-    Some(match key {
-        A => 0x04,
-        B => 0x05,
-        C => 0x06,
-        D => 0x07,
-        E => 0x08,
-        F => 0x09,
-        G => 0x0A,
-        H => 0x0B,
-        I => 0x0C,
-        J => 0x0D,
-        K => 0x0E,
-        L => 0x0F,
-        M => 0x10,
-        N => 0x11,
-        O => 0x12,
-        P => 0x13,
-        Q => 0x14,
-        R => 0x15,
-        S => 0x16,
-        T => 0x17,
-        U => 0x18,
-        V => 0x19,
-        W => 0x1A,
-        X => 0x1B,
-        Y => 0x1C,
-        Z => 0x1D,
-        Num1 => 0x1E,
-        Num2 => 0x1F,
-        Num3 => 0x20,
-        Num4 => 0x21,
-        Num5 => 0x22,
-        Num6 => 0x23,
-        Num7 => 0x24,
-        Num8 => 0x25,
-        Num9 => 0x26,
-        Num0 => 0x27,
-        Enter => 0x28,
-        Escape => 0x29,
-        Backspace => 0x2A,
-        Tab => 0x2B,
-        Space => 0x2C,
-        Minus => 0x2D,
-        Equals => 0x2E,
-        OpenBracket => 0x2F,
-        CloseBracket => 0x30,
-        Backslash => 0x31,
-        Semicolon => 0x33,
-        Quote => 0x34,
-        Backtick => 0x35,
-        Comma => 0x36,
-        Period => 0x37,
-        Slash => 0x38,
-        CapsLock => 0x39,
-        F1 => 0x3A,
-        F2 => 0x3B,
-        F3 => 0x3C,
-        F4 => 0x3D,
-        F5 => 0x3E,
-        F6 => 0x3F,
-        F7 => 0x40,
-        F8 => 0x41,
-        F9 => 0x42,
-        F10 => 0x43,
-        F11 => 0x44,
-        F12 => 0x45,
-        PrintScreen => 0x46,
-        ScrollLock => 0x47,
-        Pause => 0x48,
-        Insert => 0x49,
-        Home => 0x4A,
-        PageUp => 0x4B,
-        Delete => 0x4C,
-        End => 0x4D,
-        PageDown => 0x4E,
-        ArrowRight => 0x4F,
-        ArrowLeft => 0x50,
-        ArrowDown => 0x51,
-        ArrowUp => 0x52,
-        NumLock => 0x53,
-        IntlBackslash => 0x64,
-        F13 => 0x68,
-        F14 => 0x69,
-        F15 => 0x6A,
-        F16 => 0x6B,
-        F17 => 0x6C,
-        F18 => 0x6D,
-        F19 => 0x6E,
-        F20 => 0x6F,
-        F21 => 0x70,
-        F22 => 0x71,
-        F23 => 0x72,
-        F24 => 0x73,
-        ControlLeft => 0xE0,
-        ShiftLeft => 0xE1,
-        AltLeft => 0xE2,
-        SuperLeft => 0xE3,
-        ControlRight => 0xE4,
-        ShiftRight => 0xE5,
-        // AltRight is the release key of the capture and is never forwarded.
-        SuperRight => 0xE7,
-        _ => return None,
-    })
-}
-
-fn connected<'a>(
-    connection: &'a Option<BthidConnection>,
-    reason: &'static str,
-) -> Result<&'a BthidConnection, &'static str> {
-    connection.as_ref().ok_or(reason)
-}
-
-fn ensure_connection<'a>(
-    runtime: &tokio::runtime::Runtime,
-    connection: &'a mut Option<BthidConnection>,
-) -> Result<&'a BthidConnection, Box<dyn std::error::Error>> {
-    if connection.is_none() {
-        *connection = Some(runtime.block_on(BthidConnection::connect(
-            DEFAULT_DEVICE_NAME,
-            Duration::from_secs(4),
-        ))?);
-    }
-    connection
-        .as_ref()
-        .ok_or_else(|| "Connection was not established".into())
-}
-
-fn run_request(
-    runtime: &tokio::runtime::Runtime,
-    connection: &mut Option<BthidConnection>,
-    active_layout: &mut Option<TargetLayout>,
-    request: WorkerRequest,
-) -> Result<String, Box<dyn std::error::Error>> {
-    match request {
-        WorkerRequest::Mouse(action) => {
-            let connection = connected(connection, "Mouse control requires a connection")?;
-            match action {
-                MouseAction::Move { .. } => runtime
-                    .block_on(connection.send_mouse_move_unacked(action))
-                    .map(|()| String::new()),
-                _ => runtime.block_on(connection.send_mouse(action)),
-            }
-        }
-        WorkerRequest::Key { down, usage } => {
-            let connection = connected(connection, "Key passthrough requires a connection")?;
-            runtime
-                .block_on(connection.send_passthrough_key_unacked(down, usage))
-                .map(|()| String::new())
-        }
-        WorkerRequest::ReleaseKeys => {
-            let connection = connected(connection, "Key passthrough requires a connection")?;
-            runtime.block_on(connection.release_passthrough_keys())
-        }
-        request => run_layout_request(runtime, connection, active_layout, request),
-    }
-}
-
-// Requests that need the target layout, optionally followed by text or a key command.
-fn run_layout_request(
-    runtime: &tokio::runtime::Runtime,
-    connection: &mut Option<BthidConnection>,
-    active_layout: &mut Option<TargetLayout>,
-    request: WorkerRequest,
-) -> Result<String, Box<dyn std::error::Error>> {
-    let (layout, text) = match &request {
-        WorkerRequest::Connect(layout)
-        | WorkerRequest::SendKey(layout, _)
-        | WorkerRequest::SendCombo(layout, _, _) => (*layout, None),
-        WorkerRequest::SendText(layout, text) => (*layout, Some(text.clone())),
-        WorkerRequest::SendClipboard(layout) => (*layout, Some(Clipboard::new()?.get_text()?)),
-        WorkerRequest::Mouse(_) | WorkerRequest::Key { .. } | WorkerRequest::ReleaseKeys => {
-            return Err("Input request was routed to the layout path".into());
-        }
-    };
-
-    let connection = ensure_connection(runtime, connection)?;
-    let layout_result = if *active_layout == Some(layout) {
-        format!("Layout: {}", layout.name())
-    } else {
-        let response = runtime.block_on(connection.set_layout(layout))?;
-        *active_layout = Some(layout);
-        response
-    };
-    let text_result = match text {
-        Some(text) => runtime.block_on(connection.send_text(&text))?,
-        None => "Connected".to_owned(),
-    };
-
-    let result = match request {
-        WorkerRequest::SendKey(_, name) => runtime.block_on(connection.send_key(&name))?,
-        WorkerRequest::SendCombo(_, modifiers, key) => {
-            let modifier_refs: Vec<&str> = modifiers.iter().map(String::as_str).collect();
-            runtime.block_on(connection.send_combo(&modifier_refs, &key))?
-        }
-        _ => text_result,
-    };
-
-    Ok(format!("{layout_result}; {result}"))
 }
 
 impl eframe::App for BthidApp {
@@ -816,18 +457,10 @@ impl eframe::App for BthidApp {
                                     self.mouse_pos = Some(pos);
                                 }
                             } else {
-                                self.mouse_pos = None;
-                                self.mouse_remainder = egui::Vec2::ZERO;
-                                self.mouse_left_pressed = false;
-                                self.mouse_right_pressed = false;
+                                self.reset_pointer();
                             }
                         }
-                        egui::Event::PointerGone => {
-                            self.mouse_pos = None;
-                            self.mouse_remainder = egui::Vec2::ZERO;
-                            self.mouse_left_pressed = false;
-                            self.mouse_right_pressed = false;
-                        }
+                        egui::Event::PointerGone => self.reset_pointer(),
                         egui::Event::PointerButton {
                             pos,
                             button,
@@ -850,84 +483,5 @@ impl eframe::App for BthidApp {
             ui.label(format!("Status: {}", self.status));
         });
         self.sync_capture(ui.ctx());
-    }
-}
-
-fn main() -> eframe::Result {
-    let options = eframe::NativeOptions::default();
-    eframe::run_native(
-        "bthid",
-        options,
-        Box::new(|cc| Ok(Box::new(BthidApp::new(cc)))),
-    )
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn take_whole_keeps_fraction() {
-        let mut rest = 0.0;
-        assert_eq!(take_whole(&mut rest, 0.6), 0);
-        assert_eq!(take_whole(&mut rest, 0.6), 1);
-        assert!((rest - 0.2).abs() < 1e-6);
-        assert_eq!(take_whole(&mut rest, -1.7), -1);
-    }
-
-    #[test]
-    fn queue_coalesces_and_splits_motion_without_reordering_clicks() {
-        let mut queue = MouseQueue::default();
-        queue.push_move(100, -100, 0).unwrap();
-        queue.push_move(100, -50, 1).unwrap();
-        queue
-            .push(PendingMouse::Click(MouseAction::LeftClick))
-            .unwrap();
-        queue.push_move(1, 2, 0).unwrap();
-        assert_eq!(
-            queue.pop(),
-            Some(MouseAction::Move {
-                x: 127,
-                y: -127,
-                wheel: 1
-            })
-        );
-        assert_eq!(
-            queue.pop(),
-            Some(MouseAction::Move {
-                x: 73,
-                y: -23,
-                wheel: 0
-            })
-        );
-        assert_eq!(queue.pop(), Some(MouseAction::LeftClick));
-        assert_eq!(
-            queue.pop(),
-            Some(MouseAction::Move {
-                x: 1,
-                y: 2,
-                wheel: 0
-            })
-        );
-        assert_eq!(queue.pop(), None);
-    }
-
-    #[test]
-    fn queue_rejects_excessive_backlog() {
-        let mut queue = MouseQueue::default();
-        assert!(queue.push_move(4097, 0, 0).is_err());
-        queue.push_move(4096, 0, 0).unwrap();
-        assert!(queue.push_move(1, 0, 0).is_err());
-        let mut queue = MouseQueue::default();
-        for _ in 0..32 {
-            queue
-                .push(PendingMouse::Click(MouseAction::RightClick))
-                .unwrap();
-        }
-        assert!(
-            queue
-                .push(PendingMouse::Click(MouseAction::LeftClick))
-                .is_err()
-        );
     }
 }
