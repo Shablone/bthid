@@ -509,95 +509,94 @@ fn hid_usage(key: egui::Key) -> Option<u8> {
     })
 }
 
-fn run_request(
-    runtime: &tokio::runtime::Runtime,
-    connection: &mut Option<BthidConnection>,
-    active_layout: &mut Option<TargetLayout>,
-    request: WorkerRequest,
-) -> Result<String, Box<dyn std::error::Error>> {
-    if let WorkerRequest::Mouse(action) = request {
-        let connection = connection
-            .as_ref()
-            .ok_or("Mouse control requires a connection")?;
-        return match action {
-            MouseAction::Move { .. } => runtime
-                .block_on(connection.send_mouse_move_unacked(action))
-                .map(|()| String::new()),
-            _ => runtime.block_on(connection.send_mouse(action)),
-        };
-    }
-    if let WorkerRequest::Key { down, usage } = request {
-        let connection = connection
-            .as_ref()
-            .ok_or("Key passthrough requires a connection")?;
-        return runtime
-            .block_on(connection.send_passthrough_key_unacked(down, usage))
-            .map(|()| String::new());
-    }
-    if let WorkerRequest::ReleaseKeys = request {
-        let connection = connection
-            .as_ref()
-            .ok_or("Key passthrough requires a connection")?;
-        return runtime.block_on(connection.release_passthrough_keys());
-    }
-    let (layout, text) = match &request {
-        WorkerRequest::Connect(layout) => (*layout, None),
-        WorkerRequest::SendText(layout, text) => (*layout, Some(text.clone())),
-        WorkerRequest::SendClipboard(layout) => {
-            let mut clipboard = Clipboard::new()?;
-            (*layout, Some(clipboard.get_text()?))
-        }
-        WorkerRequest::SendKey(layout, _) => (*layout, None),
-        WorkerRequest::SendCombo(layout, _, _) => (*layout, None),
-        WorkerRequest::Mouse(_) | WorkerRequest::Key { .. } | WorkerRequest::ReleaseKeys => {
-            unreachable!()
-        }
-    };
+fn connected<'a>(
+    connection: &'a Option<BthidConnection>,
+    reason: &'static str,
+) -> Result<&'a BthidConnection, &'static str> {
+    connection.as_ref().ok_or(reason)
+}
 
+fn ensure_connection<'a>(
+    runtime: &tokio::runtime::Runtime,
+    connection: &'a mut Option<BthidConnection>,
+) -> Result<&'a BthidConnection, Box<dyn std::error::Error>> {
     if connection.is_none() {
         *connection = Some(runtime.block_on(BthidConnection::connect(
             DEFAULT_DEVICE_NAME,
             Duration::from_secs(4),
         ))?);
     }
+    connection
+        .as_ref()
+        .ok_or_else(|| "Connection was not established".into())
+}
 
+fn run_request(
+    runtime: &tokio::runtime::Runtime,
+    connection: &mut Option<BthidConnection>,
+    active_layout: &mut Option<TargetLayout>,
+    request: WorkerRequest,
+) -> Result<String, Box<dyn std::error::Error>> {
+    match request {
+        WorkerRequest::Mouse(action) => {
+            let connection = connected(connection, "Mouse control requires a connection")?;
+            match action {
+                MouseAction::Move { .. } => runtime
+                    .block_on(connection.send_mouse_move_unacked(action))
+                    .map(|()| String::new()),
+                _ => runtime.block_on(connection.send_mouse(action)),
+            }
+        }
+        WorkerRequest::Key { down, usage } => {
+            let connection = connected(connection, "Key passthrough requires a connection")?;
+            runtime
+                .block_on(connection.send_passthrough_key_unacked(down, usage))
+                .map(|()| String::new())
+        }
+        WorkerRequest::ReleaseKeys => {
+            let connection = connected(connection, "Key passthrough requires a connection")?;
+            runtime.block_on(connection.release_passthrough_keys())
+        }
+        request => run_layout_request(runtime, connection, active_layout, request),
+    }
+}
+
+// Requests that need the target layout, optionally followed by text or a key command.
+fn run_layout_request(
+    runtime: &tokio::runtime::Runtime,
+    connection: &mut Option<BthidConnection>,
+    active_layout: &mut Option<TargetLayout>,
+    request: WorkerRequest,
+) -> Result<String, Box<dyn std::error::Error>> {
+    let (layout, text) = match &request {
+        WorkerRequest::Connect(layout)
+        | WorkerRequest::SendKey(layout, _)
+        | WorkerRequest::SendCombo(layout, _, _) => (*layout, None),
+        WorkerRequest::SendText(layout, text) => (*layout, Some(text.clone())),
+        WorkerRequest::SendClipboard(layout) => (*layout, Some(Clipboard::new()?.get_text()?)),
+        WorkerRequest::Mouse(_) | WorkerRequest::Key { .. } | WorkerRequest::ReleaseKeys => {
+            return Err("Input request was routed to the layout path".into());
+        }
+    };
+
+    let connection = ensure_connection(runtime, connection)?;
     let layout_result = if *active_layout == Some(layout) {
         format!("Layout: {}", layout.name())
     } else {
-        let response = runtime.block_on(
-            connection
-                .as_ref()
-                .expect("connection was created")
-                .set_layout(layout),
-        )?;
+        let response = runtime.block_on(connection.set_layout(layout))?;
         *active_layout = Some(layout);
         response
     };
     let text_result = match text {
-        Some(text) => runtime.block_on(
-            connection
-                .as_ref()
-                .expect("connection was created")
-                .send_text(&text),
-        )?,
+        Some(text) => runtime.block_on(connection.send_text(&text))?,
         None => "Connected".to_owned(),
     };
 
     let result = match request {
-        WorkerRequest::SendKey(_, name) => runtime.block_on(
-            connection
-                .as_ref()
-                .expect("connection was created")
-                .send_key(&name),
-        )?,
+        WorkerRequest::SendKey(_, name) => runtime.block_on(connection.send_key(&name))?,
         WorkerRequest::SendCombo(_, modifiers, key) => {
             let modifier_refs: Vec<&str> = modifiers.iter().map(String::as_str).collect();
-            runtime.block_on(
-                connection
-                    .as_ref()
-                    .expect("connection was created")
-                    .send_combo(&modifier_refs, &key),
-            )?
+            runtime.block_on(connection.send_combo(&modifier_refs, &key))?
         }
         _ => text_result,
     };
