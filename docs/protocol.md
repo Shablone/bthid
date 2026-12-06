@@ -67,11 +67,11 @@ connection. It may use a UI default, but the user can change it for the next
 target PC at any time. The Dongle does not persist this setting across reboots.
 
 Pairing uses a separate unencrypted PAIR characteristic. The write `PAIR`
-requests a new random 6-digit passkey only while no bond exists. The dongle
+requests a new random 6-digit passkey, even if a bond exists. Existing bonds are
+kept; a new pairing adds or replaces the bond for the pairing host. The dongle
 types the passkey over USB HID and replies `PIN_SENT` on TX; it is not sent over
 BLE. The passkey is valid for 120 seconds. A new request replaces the previous
-passkey. If a bond exists, the dongle replies `ERR_PAIRING_CLOSED` and does not
-type anything. The digits go to the focused field on the USB-connected PC. The
+passkey. The digits go to the focused field on the USB-connected PC. The
 GUI focuses its pairing PIN field before requesting the PIN; the CLI user must
 focus a field first. If the USB-connected PC differs from the BLE host, read the
 typed PIN there and enter it manually in the host's pairing dialog. The RX

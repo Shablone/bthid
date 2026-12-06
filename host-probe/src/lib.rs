@@ -39,9 +39,6 @@ fn validate_pairing_response(value: &[u8]) -> Result<String, Box<dyn Error>> {
     let response = std::str::from_utf8(value)?;
     match response {
         "PIN_SENT" => Ok(response.to_owned()),
-        "ERR_PAIRING_CLOSED" => {
-            Err("Pairing is unavailable because the dongle already has a bond".into())
-        }
         "ERR_PIN_CONFIG" => Err("The dongle could not configure the pairing PIN".into()),
         "ERR_PIN_OUTPUT" => Err("The dongle could not type the PIN over USB HID".into()),
         _ => Err(format!("Unexpected pairing response: {response}").into()),
@@ -443,12 +440,6 @@ mod tests {
     #[test]
     fn pairing_response_reports_bond_and_hid_output_failures() {
         assert_eq!(validate_pairing_response(b"PIN_SENT").unwrap(), "PIN_SENT");
-        assert_eq!(
-            validate_pairing_response(b"ERR_PAIRING_CLOSED")
-                .unwrap_err()
-                .to_string(),
-            "Pairing is unavailable because the dongle already has a bond"
-        );
         assert_eq!(
             validate_pairing_response(b"ERR_PIN_OUTPUT")
                 .unwrap_err()

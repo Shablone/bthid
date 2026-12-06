@@ -85,10 +85,6 @@ uint32_t newPin() {
   return esp_random() % PIN_MODULUS;
 }
 
-bool hasBonds() {
-  return esp_ble_get_bond_device_num() > 0;
-}
-
 bool setStaticPasskey(uint32_t pin) {
   const esp_err_t error = esp_ble_gap_set_security_param(
       ESP_BLE_SM_SET_STATIC_PASSKEY, &pin, sizeof(pin));
@@ -229,10 +225,6 @@ class PairCallbacks : public BLECharacteristicCallbacks {
       return;
     }
     logLine("pair requested bonds=%u", static_cast<unsigned>(esp_ble_get_bond_device_num()));
-    if (hasBonds()) {
-      notifyText("ERR_PAIRING_CLOSED");
-      return;
-    }
     if (!startPairing()) {
       notifyText("ERR_PIN_CONFIG");
       return;
