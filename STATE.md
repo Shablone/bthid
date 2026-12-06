@@ -160,10 +160,11 @@ Passing native and host tests do not replace USB or BLE hardware tests.
 ## Refactoring
 
 Refactoring is in progress on `main`. Completed: legacy removal, the
-passthrough desync fix, the `run_request` split and the clippy cleanup.
+passthrough desync fix, the `run_request` split, the clippy cleanup and the
+host library split into `protocol` (pure types and parsers) and `connection`
+(BLE connection and discovery). `lib.rs` only declares modules and re-exports.
 Open:
 
-- Split `host-probe/src/lib.rs` into protocol and connection modules.
 - Split the GUI (`bthid-gui.rs`) into worker, mouse, keys and app modules.
 - `hid_usage` maps `egui::Key`. It cannot move into the lib, which has no egui
   dependency. It stays in the GUI layer.
