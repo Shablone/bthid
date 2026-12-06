@@ -173,13 +173,19 @@ impl BthidConnection {
         drop(events);
 
         if !peripheral.is_connected().await? {
-            peripheral.connect().await?;
+            peripheral
+                .connect()
+                .await
+                .map_err(|error| format!("BLE link connection failed: {error}"))?;
         }
         Self::from_peripheral(peripheral).await
     }
 
     async fn from_peripheral(peripheral: Peripheral) -> Result<Self, Box<dyn Error>> {
-        peripheral.discover_services().await?;
+        peripheral
+            .discover_services()
+            .await
+            .map_err(|error| format!("GATT service discovery failed: {error}"))?;
 
         let rx = peripheral
             .characteristics()
@@ -205,7 +211,10 @@ impl BthidConnection {
                     && characteristic.service_uuid == SERVICE_UUID
             })
             .ok_or("PAIR characteristic not found; update the firmware")?;
-        peripheral.subscribe(&tx).await?;
+        peripheral
+            .subscribe(&tx)
+            .await
+            .map_err(|error| format!("TX notification subscription failed: {error}"))?;
 
         Ok(Self {
             peripheral,
@@ -234,7 +243,8 @@ impl BthidConnection {
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
             .write(&self.rx, layout.command(), WriteType::WithResponse)
-            .await?;
+            .await
+            .map_err(|error| format!("Encrypted layout write failed: {error}"))?;
         let response = timeout(Duration::from_secs(3), notifications.next())
             .await?
             .ok_or("No layout response")?;
@@ -255,7 +265,8 @@ impl BthidConnection {
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
             .write(&self.rx, &mut command, WriteType::WithResponse)
-            .await?;
+            .await
+            .map_err(|error| format!("Text write failed: {error}"))?;
         let response = timeout(Duration::from_secs(5), notifications.next())
             .await?
             .ok_or("No text response")?;
@@ -267,7 +278,8 @@ impl BthidConnection {
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
             .write(&self.rx, command.as_bytes(), WriteType::WithResponse)
-            .await?;
+            .await
+            .map_err(|error| format!("Key write failed: {error}"))?;
         let response = timeout(Duration::from_secs(3), notifications.next())
             .await?
             .ok_or("No key response")?;
@@ -288,7 +300,8 @@ impl BthidConnection {
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
             .write(&self.rx, command.as_bytes(), WriteType::WithResponse)
-            .await?;
+            .await
+            .map_err(|error| format!("Key-combination write failed: {error}"))?;
         let response = timeout(Duration::from_secs(3), notifications.next())
             .await?
             .ok_or("No combo response")?;
