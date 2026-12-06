@@ -2,11 +2,13 @@
 #include <BLE2902.h>
 #include <BLECharacteristic.h>
 #include <BLEDevice.h>
+#include <BLESecurity.h>
 #include <BLEServer.h>
 #include <BLEUtils.h>
 #include <USB.h>
 #include <USBHIDKeyboard.h>
 #include <USBHIDMouse.h>
+#include <esp_random.h>
 #include "mouse_commands.h"
 #include "text_keys.h"
 
@@ -15,13 +17,42 @@ namespace {
 constexpr char SERVICE_UUID[] = "6E400001-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr char RX_UUID[] = "6E400002-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr char TX_UUID[] = "6E400003-B5A3-F393-E0A9-E50E24DCCA9E";
+constexpr char PAIR_UUID[] = "6E400004-B5A3-F393-E0A9-E50E24DCCA9E";
 constexpr size_t MAX_TEXT_BYTES = 512;
+
+constexpr uint32_t PAIRING_WINDOW_MS = 120000;
+constexpr uint32_t PIN_MODULUS = 1000000;
 
 USBHIDKeyboard Keyboard;
 USBHIDMouse Mouse;
 BLECharacteristic *txCharacteristic = nullptr;
 
 TargetLayout targetLayout = TargetLayout::US;
+
+volatile bool pairingActive = false;
+volatile uint32_t pairingPin = 0;
+uint32_t pairingUntilMs = 0;
+
+uint32_t newPin() {
+  return esp_random() % PIN_MODULUS;
+}
+
+bool hasBonds() {
+  return esp_ble_get_bond_device_num() > 0;
+}
+
+void stopPairing() {
+  pairingActive = false;
+  pairingPin = 0;
+  BLESecurity().setStaticPIN(newPin());
+}
+
+void startPairing() {
+  pairingPin = newPin();
+  BLESecurity().setStaticPIN(pairingPin);
+  pairingUntilMs = millis() + PAIRING_WINDOW_MS;
+  pairingActive = true;
+}
 
 void notifyText(const char *message) {
   if (txCharacteristic != nullptr) {
@@ -76,6 +107,17 @@ void pressAndRelease(const HidKeys &keys) {
   delay(5);
 }
 
+bool sendPairingPin(uint32_t pin) {
+  char digits[7];
+  snprintf(digits, sizeof(digits), "%06lu", static_cast<unsigned long>(pin));
+  Keyboard.releaseAll();
+  if (!emitTextKeys(digits, TargetLayout::US, pressAndRelease)) {
+    Keyboard.releaseAll();
+    return false;
+  }
+  return true;
+}
+
 bool sendText(const std::string &payload) {
   if (payload.rfind("TEXT:", 0) != 0) {
     notifyText("ERR_COMMAND");
@@ -100,6 +142,42 @@ bool sendText(const std::string &payload) {
   notifyText(layout == TargetLayout::DE ? "ACK_DE" : "ACK_US");
   return true;
 }
+
+class SecurityCallbacks : public BLESecurityCallbacks {
+  uint32_t onPassKeyRequest() override { return pairingPin; }
+  void onPassKeyNotify(uint32_t) override {}
+  bool onSecurityRequest() override { return true; }
+  bool onConfirmPIN(uint32_t) override { return false; }
+
+  void onAuthenticationComplete(esp_ble_auth_cmpl_t result) override {
+    Serial.printf("auth success=%d fail_reason=0x%x bonds=%d\n", result.success,
+                  result.fail_reason, esp_ble_get_bond_device_num());
+    if (result.success) {
+      stopPairing();
+    }
+  }
+};
+
+class PairCallbacks : public BLECharacteristicCallbacks {
+  void onWrite(BLECharacteristic *characteristic) override {
+    if (characteristic->getValue() != "PAIR") {
+      notifyText("ERR_COMMAND");
+      return;
+    }
+    Serial.printf("PAIR request, bonds=%d\n", esp_ble_get_bond_device_num());
+    if (hasBonds()) {
+      notifyText("ERR_PAIRING_CLOSED");
+      return;
+    }
+    startPairing();
+    if (!sendPairingPin(pairingPin)) {
+      stopPairing();
+      notifyText("ERR_PIN_OUTPUT");
+      return;
+    }
+    notifyText("PIN_SENT");
+  }
+};
 
 class ServerCallbacks : public BLEServerCallbacks {
   void onConnect(BLEServer *) override {}
@@ -148,6 +226,15 @@ void setup() {
   USB.begin();
 
   BLEDevice::init("bthid-s3");
+  Serial.printf("boot, bonds=%d\n", esp_ble_get_bond_device_num());
+
+  BLESecurity security;
+  security.setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);
+  security.setCapability(ESP_IO_CAP_OUT);
+  security.setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
+  security.setStaticPIN(newPin());
+  BLEDevice::setSecurityCallbacks(new SecurityCallbacks());
+
   BLEServer *server = BLEDevice::createServer();
   server->setCallbacks(new ServerCallbacks());
 
@@ -156,7 +243,12 @@ void setup() {
   BLECharacteristic *rxCharacteristic = service->createCharacteristic(
       RX_UUID,
       BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_WRITE_NR);
+  rxCharacteristic->setAccessPermissions(ESP_GATT_PERM_WRITE_ENC_MITM);
   rxCharacteristic->setCallbacks(new RxCallbacks());
+
+  BLECharacteristic *pairCharacteristic = service->createCharacteristic(
+      PAIR_UUID, BLECharacteristic::PROPERTY_WRITE);
+  pairCharacteristic->setCallbacks(new PairCallbacks());
 
   txCharacteristic = service->createCharacteristic(
       TX_UUID, BLECharacteristic::PROPERTY_NOTIFY);
@@ -175,5 +267,8 @@ void setup() {
 }
 
 void loop() {
-  delay(100);
+  if (pairingActive && static_cast<int32_t>(millis() - pairingUntilMs) >= 0) {
+    stopPairing();
+  }
+  delay(10);
 }

@@ -66,6 +66,18 @@ The controller sends the chosen layout as part of the first active session
 connection. It may use a UI default, but the user can change it for the next
 target PC at any time. The Dongle does not persist this setting across reboots.
 
+Pairing uses a separate unencrypted PAIR characteristic. The write `PAIR`
+requests a new random 6-digit passkey only while no bond exists. The dongle
+types the passkey over USB HID and replies `PIN_SENT` on TX; it is not sent over
+BLE. The passkey is valid for 120 seconds. A new request replaces the previous
+passkey. If a bond exists, the dongle replies `ERR_PAIRING_CLOSED` and does not
+type anything. The digits go to the focused field on the USB-connected PC. The
+GUI focuses its pairing PIN field before requesting the PIN; the CLI user must
+focus a field first. If the USB-connected PC differs from the BLE host, read the
+typed PIN there and enter it manually in the host's pairing dialog. The RX
+characteristic requires an encrypted, MITM-authenticated link, so every
+command write needs a completed pairing.
+
 One BLE write is one complete command. There is no automatic Enter after text.
 Text line breaks (`LF`, `CRLF`, or standalone `CR`) each send one Enter key,
 including a trailing line break. Enter may submit a form or run a command on

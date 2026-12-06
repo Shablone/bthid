@@ -13,6 +13,7 @@ use uuid::Uuid;
 pub const DEFAULT_DEVICE_NAME: &str = "bthid-s3";
 pub const RX_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400002_B5A3_F393_E0A9_E50E24DCCA9E);
 pub const TX_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400003_B5A3_F393_E0A9_E50E24DCCA9E);
+pub const PAIR_CHARACTERISTIC_UUID: Uuid = Uuid::from_u128(0x6E400004_B5A3_F393_E0A9_E50E24DCCA9E);
 pub const SERVICE_UUID: Uuid = Uuid::from_u128(0x6E400001_B5A3_F393_E0A9_E50E24DCCA9E);
 
 fn validate_response(value: &[u8], expected: &[&str]) -> Result<String, Box<dyn Error>> {
@@ -21,6 +22,18 @@ fn validate_response(value: &[u8], expected: &[&str]) -> Result<String, Box<dyn 
         Ok(response.to_owned())
     } else {
         Err(format!("Unexpected device response: {response}").into())
+    }
+}
+
+fn validate_pairing_response(value: &[u8]) -> Result<String, Box<dyn Error>> {
+    let response = std::str::from_utf8(value)?;
+    match response {
+        "PIN_SENT" => Ok(response.to_owned()),
+        "ERR_PAIRING_CLOSED" => {
+            Err("Pairing is unavailable because the dongle already has a bond".into())
+        }
+        "ERR_PIN_OUTPUT" => Err("The dongle could not type the PIN over USB HID".into()),
+        _ => Err(format!("Unexpected pairing response: {response}").into()),
     }
 }
 
@@ -95,6 +108,7 @@ impl TargetLayout {
 pub struct BthidConnection {
     peripheral: Peripheral,
     rx: btleplug::api::Characteristic,
+    pair: btleplug::api::Characteristic,
 }
 
 impl BthidConnection {
@@ -182,9 +196,33 @@ impl BthidConnection {
                     && characteristic.service_uuid == SERVICE_UUID
             })
             .ok_or("TX characteristic not found")?;
+        let pair = peripheral
+            .characteristics()
+            .into_iter()
+            .find(|characteristic| {
+                characteristic.uuid == PAIR_CHARACTERISTIC_UUID
+                    && characteristic.service_uuid == SERVICE_UUID
+            })
+            .ok_or("PAIR characteristic not found; update the firmware")?;
         peripheral.subscribe(&tx).await?;
 
-        Ok(Self { peripheral, rx })
+        Ok(Self {
+            peripheral,
+            rx,
+            pair,
+        })
+    }
+
+    // The dongle types the PIN over USB HID; it is not returned over BLE.
+    pub async fn request_pairing_pin(&self) -> Result<String, Box<dyn Error>> {
+        let mut notifications = self.peripheral.notifications().await?;
+        self.peripheral
+            .write(&self.pair, b"PAIR", WriteType::WithResponse)
+            .await?;
+        let response = timeout(Duration::from_secs(3), notifications.next())
+            .await?
+            .ok_or("No pairing response")?;
+        validate_pairing_response(&response.value)
     }
 
     fn advertised_name(properties: &PeripheralProperties) -> Option<&str> {
@@ -288,7 +326,10 @@ impl BthidConnection {
 
 #[cfg(test)]
 mod tests {
-    use super::{MouseAction, discard_ready_events, validate_response, wait_for_match};
+    use super::{
+        MouseAction, discard_ready_events, validate_pairing_response, validate_response,
+        wait_for_match,
+    };
     use futures::{StreamExt, channel::mpsc, stream};
     use std::error::Error;
     use std::time::{Duration, Instant};
@@ -327,6 +368,23 @@ mod tests {
         assert!(validate_response(b"ERR_KEY", &["ACK_KEY"]).is_err());
         assert!(validate_response(b"ACK_COMBO", &["ACK_KEY"]).is_err());
         assert!(validate_response(&[0xff], &["ACK_KEY"]).is_err());
+    }
+
+    #[test]
+    fn pairing_response_reports_bond_and_hid_output_failures() {
+        assert_eq!(validate_pairing_response(b"PIN_SENT").unwrap(), "PIN_SENT");
+        assert_eq!(
+            validate_pairing_response(b"ERR_PAIRING_CLOSED")
+                .unwrap_err()
+                .to_string(),
+            "Pairing is unavailable because the dongle already has a bond"
+        );
+        assert_eq!(
+            validate_pairing_response(b"ERR_PIN_OUTPUT")
+                .unwrap_err()
+                .to_string(),
+            "The dongle could not type the PIN over USB HID"
+        );
     }
 
     #[tokio::test]

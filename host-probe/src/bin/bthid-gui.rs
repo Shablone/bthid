@@ -23,6 +23,7 @@ fn take_whole(remainder: &mut f32, delta: f32) -> i32 {
 
 enum WorkerRequest {
     Connect(TargetLayout),
+    Pair,
     SendText(TargetLayout, String),
     SendClipboard(TargetLayout),
     SendKey(TargetLayout, String),
@@ -107,6 +108,7 @@ impl MouseQueue {
 struct BthidApp {
     layout: TargetLayout,
     text: String,
+    pairing_pin_text: String,
     status: String,
     busy: bool,
     connected: bool,
@@ -192,6 +194,7 @@ impl BthidApp {
         Self {
             layout: TargetLayout::De,
             text: String::new(),
+            pairing_pin_text: String::new(),
             status: "Disconnected".to_owned(),
             busy: false,
             connected: false,
@@ -386,8 +389,26 @@ fn run_request(
             _ => runtime.block_on(connection.send_mouse(action)),
         };
     }
+    if matches!(&request, WorkerRequest::Pair) {
+        if connection.is_none() {
+            *connection = Some(runtime.block_on(BthidConnection::connect(
+                DEFAULT_DEVICE_NAME,
+                Duration::from_secs(4),
+            ))?);
+        }
+        let response = runtime.block_on(
+            connection
+                .as_ref()
+                .expect("connection was created")
+                .request_pairing_pin(),
+        )?;
+        return Ok(format!(
+            "Pair: {response}; PIN typed over USB HID. Complete pairing within 120 s."
+        ));
+    }
     let (layout, text) = match &request {
         WorkerRequest::Connect(layout) => (*layout, None),
+        WorkerRequest::Pair => unreachable!(),
         WorkerRequest::SendText(layout, text) => (*layout, Some(text.clone())),
         WorkerRequest::SendClipboard(layout) => {
             let mut clipboard = Clipboard::new()?;
@@ -428,6 +449,7 @@ fn run_request(
     };
 
     let result = match request {
+        WorkerRequest::Pair => unreachable!(),
         WorkerRequest::SendKey(_, name) => runtime.block_on(
             connection
                 .as_ref()
@@ -486,6 +508,22 @@ impl eframe::App for BthidApp {
                 ui.label("Target layout:");
                 ui.radio_value(&mut self.layout, TargetLayout::Us, "US");
                 ui.radio_value(&mut self.layout, TargetLayout::De, "DE");
+            });
+
+            ui.label("PIN appears here when USB is connected to this PC; copy it to the OS pairing prompt.");
+            ui.horizontal(|ui| {
+                let pin_field = ui.add(
+                    egui::TextEdit::singleline(&mut self.pairing_pin_text)
+                        .hint_text("Focus here before pairing"),
+                );
+                let pair = ui.add_enabled(!self.busy, egui::Button::new("Pair"));
+                if pair.clicked() {
+                    self.pairing_pin_text.clear();
+                    ui.memory_mut(|memory| memory.request_focus(pin_field.id));
+                    self.busy = true;
+                    self.status = "Requesting pairing PIN...".to_owned();
+                    self.send_request(WorkerRequest::Pair);
+                }
             });
 
             ui.text_edit_multiline(&mut self.text);

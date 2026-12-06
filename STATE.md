@@ -1,6 +1,6 @@
 # Project state
 
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-06
 **Phase:** ESP32-S3 migration
 **Implementation:** ESP32-S3 native USB HID and BLE GATT smoke tests passed
 
@@ -24,6 +24,8 @@
 - BIOS/UEFI input is a primary use case; the target receives USB HID.
 - Deliver all required features in stages; leave the legacy projects untouched.
 - Keep commits in the `bthid` repository and do not push to a remote.
+- BLE pairing uses a random passkey requested with `PAIR` only when no bond
+  exists; the dongle types the PIN over USB HID, not over BLE.
 - Project files may be maintained in English.
 - Start mouse support with an opt-in live GUI area for relative movement,
   left/right clicks and scrolling; defer dragging and middle-click. Desktop
@@ -223,7 +225,7 @@ connection interval, and BIOS/UEFI behavior remains untested.
 The mouse area only works while the local pointer stays inside it. The user
 wants an optional capture mode like Hyper-V: right Ctrl releases capture,
 mouse capture comes first, then keyboard (window-scoped, no global hook for
-now), and BLE pairing/bonding must be decided before live keyboard input.
+now), and BLE pairing must be hardware-validated before live keyboard input.
 Primary development platform is Linux Mint (likely X11), with occasional
 Windows tests.
 
@@ -242,18 +244,20 @@ Windows and Wayland remain untested.
 
 ## Next actions
 
-0. Decide pairing/bonding, then evaluate typing versus passthrough keyboard
-   modes.
+0. Build and hardware-test pairing PIN HID output, bond persistence, and
+   rejection of `PAIR` when already bonded.
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
-4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
+4. Validate GATT MTU/protocol framing.
 5. Record Windows capture behavior and remaining Windows BLE checks.
 
 ## Open risks and decisions
 
-- BLE pairing/bonding policy is not decided.
+- Pairing firmware is implemented on `main`, but PIN HID output, bonding,
+  reboot persistence, and rejection when bonded have not been hardware-tested
+  or flashed.
 - BLE MTU, GATT framing, and application packaging remain open.
 - Unacknowledged `M:` moves can let a late move ACK be read as the ACK of a
   following click. This has not been observed, but the click path does not

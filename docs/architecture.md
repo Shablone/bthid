@@ -146,6 +146,22 @@ available. If the SPP link must remain open, make that limitation explicit and
 let the user decide whether that is acceptable for the intended environment.
 Never expose secrets or fixed pairing credentials in source code.
 
+### BLE pairing
+
+- Bonding uses LE Secure Connections with MITM protection and a passkey
+  (`ESP_IO_CAP_OUT`).
+- The host may write `PAIR` only while the dongle has no bond. The dongle
+  generates a random 6-digit passkey, types it over USB HID, and keeps it valid
+  for 120 seconds. A bond blocks later `PAIR` requests.
+- The passkey is not transmitted over BLE. USB HID types it into the focused
+  field on the connected PC. The GUI focuses its PIN field before requesting
+  the passkey. If the BLE host and USB target are different PCs, read the typed
+  PIN on the USB target and enter it manually in the host's pairing dialog.
+- Bonds persist in NVS across reboots. They are removed only by an explicit
+  action (an NVS erase for now; a long press or an authenticated BLE command
+  later).
+- The RX characteristic requires an encrypted, MITM-authenticated link.
+
 ## Delivery order
 
 1. Build a BLE-only PING/PONG and BLE advertising smoke test.
@@ -161,7 +177,7 @@ These are implementation stages, not cuts to the required feature set.
 ## Open decisions and validation gates
 
 - Exact AYWHP board GPIO/pin and reset/boot behavior.
-- BLE pairing, bonding, and authorization requirements.
+- Pairing PIN output and bond persistence still need hardware validation.
 - Source and behavior of the legacy `Keyboard_DE.h` dependency.
 - Supported character set, layout tables, text chunk size, and serial throughput.
 - Protocol framing, encoding, version negotiation, and response format.
