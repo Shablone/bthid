@@ -13,12 +13,10 @@ pub(crate) struct BthidApp {
     status: String,
     busy: bool,
     connected: bool,
-    mouse_enabled: bool,
     capturing: bool,
     grab_applied: bool,
     mouse_sensitivity: f32,
     mouse_queue: MouseQueue,
-    mouse_pos: Option<egui::Pos2>,
     mouse_remainder: egui::Vec2,
     wheel_remainder: f32,
     last_move_sent: std::time::Instant,
@@ -43,12 +41,10 @@ impl BthidApp {
             status: "Disconnected".to_owned(),
             busy: false,
             connected: false,
-            mouse_enabled: false,
             capturing: false,
             grab_applied: false,
             mouse_sensitivity: 1.0,
             mouse_queue: MouseQueue::default(),
-            mouse_pos: None,
             mouse_remainder: egui::Vec2::ZERO,
             wheel_remainder: 0.0,
             last_move_sent: std::time::Instant::now(),
@@ -65,7 +61,7 @@ impl BthidApp {
         if self.request_tx.send(request).is_err() {
             self.busy = false;
             self.connected = false;
-            self.stop_mouse();
+            self.release_capture();
             self.status = "Error: worker stopped".to_owned();
         }
     }
@@ -74,11 +70,6 @@ impl BthidApp {
         self.busy = true;
         self.status = "Sending text...".to_owned();
         self.send_request(WorkerRequest::SendText(self.layout, self.text.clone()));
-    }
-
-    fn stop_mouse(&mut self) {
-        self.mouse_enabled = false;
-        self.release_capture();
     }
 
     // Clears all local input state; the cursor grab itself is undone in `sync_capture`.
@@ -94,7 +85,6 @@ impl BthidApp {
     }
 
     fn reset_pointer(&mut self) {
-        self.mouse_pos = None;
         self.mouse_remainder = egui::Vec2::ZERO;
         self.mouse_left_pressed = false;
         self.mouse_right_pressed = false;
@@ -119,8 +109,8 @@ impl BthidApp {
         self.grab_applied = self.capturing;
     }
 
-    // Registers a click on release, but only if the press also happened where it counts.
-    fn mouse_button(&mut self, button: egui::PointerButton, pressed: bool, inside: bool) {
+    // Registers a click on release, once the press has been seen.
+    fn mouse_button(&mut self, button: egui::PointerButton, pressed: bool) {
         let (held, action) = match button {
             egui::PointerButton::Primary => (&mut self.mouse_left_pressed, MouseAction::LeftClick),
             egui::PointerButton::Secondary => {
@@ -128,8 +118,8 @@ impl BthidApp {
             }
             _ => return,
         };
-        let clicked = !pressed && *held && inside;
-        *held = pressed && inside;
+        let clicked = !pressed && *held;
+        *held = pressed;
         if clicked {
             let result = self.mouse_queue.push(PendingMouse::Click(action));
             self.queue_mouse(result);
@@ -149,7 +139,7 @@ impl BthidApp {
     // Sends at most one queued move per interval without waiting for an ACK, so motion
     // stays smooth; clicks wait for their ACK and keep their order relative to moves.
     fn pump_mouse(&mut self, ctx: &egui::Context) {
-        if !(self.mouse_enabled || self.capturing) {
+        if !self.capturing {
             return;
         }
         match self.mouse_queue.front() {
@@ -214,7 +204,7 @@ impl BthidApp {
                 }
                 egui::Event::PointerButton {
                     button, pressed, ..
-                } => self.mouse_button(button, pressed, true),
+                } => self.mouse_button(button, pressed),
                 egui::Event::MouseWheel { unit, delta, .. } => self.mouse_wheel(unit, delta.y),
                 egui::Event::Key {
                     physical_key: Some(physical_key),
@@ -239,8 +229,8 @@ impl BthidApp {
 
     fn queue_mouse(&mut self, result: Result<(), &'static str>) {
         if let Err(error) = result {
-            self.stop_mouse();
-            self.status = format!("Error: {error}; mouse control stopped");
+            self.release_capture();
+            self.status = format!("Error: {error}; capture stopped");
         }
     }
 }
@@ -255,7 +245,7 @@ impl eframe::App for BthidApp {
                     }
                     self.connected = ok;
                     if !ok {
-                        self.stop_mouse();
+                        self.release_capture();
                     }
                     self.busy = false;
                 }
@@ -280,25 +270,56 @@ impl eframe::App for BthidApp {
             // While captured, only this view is shown so the hidden pointer cannot
             // trigger any other button.
             if self.capturing {
-                ui.label("Mouse captured. Press AltGr or leave the window to release.");
-                ui.separator();
+                ui.label(
+                    "Keyboard and mouse captured. Press AltGr or leave the window to release.",
+                );
                 ui.label(format!("Status: {}", self.status));
                 self.pump_mouse(ui.ctx());
                 return;
             }
 
             ui.horizontal(|ui| {
+                let connect = ui.add_enabled(!self.busy, egui::Button::new("Connect"));
+                if connect.clicked() {
+                    self.busy = true;
+                    self.status = "Connecting...".to_owned();
+                    self.send_request(WorkerRequest::Connect(self.layout));
+                }
+                ui.separator();
                 ui.label("Target layout:");
                 ui.radio_value(&mut self.layout, TargetLayout::Us, "US");
                 ui.radio_value(&mut self.layout, TargetLayout::De, "DE");
             });
+            ui.label(format!("Status: {}", self.status));
 
             let text_id = egui::Id::unique("text_input");
             let enter_pressed = self.send_on_enter
                 && ui.memory(|memory| memory.has_focus(text_id))
                 && !ui.input(|input| input.modifiers.shift)
                 && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
-            ui.add(egui::TextEdit::multiline(&mut self.text).id(text_id));
+            let text_width = (ui.available_width() - 140.0).max(160.0);
+            ui.horizontal(|ui| {
+                ui.add(
+                    egui::TextEdit::multiline(&mut self.text)
+                        .id(text_id)
+                        .desired_width(text_width),
+                );
+                ui.vertical(|ui| {
+                    let send = ui.add_enabled(
+                        !self.busy && !self.text.is_empty(),
+                        egui::Button::new("Send text"),
+                    );
+                    let clipboard = ui.add_enabled(!self.busy, egui::Button::new("Send clipboard"));
+                    if send.clicked() {
+                        self.start_send_text();
+                    }
+                    if clipboard.clicked() {
+                        self.busy = true;
+                        self.status = "Reading clipboard...".to_owned();
+                        self.send_request(WorkerRequest::SendClipboard(self.layout));
+                    }
+                });
+            });
             if enter_pressed && !self.busy && !self.text.is_empty() {
                 self.start_send_text();
                 self.text.clear();
@@ -373,114 +394,24 @@ impl eframe::App for BthidApp {
                 }
             });
 
-            ui.horizontal(|ui| {
-                let connect = ui.add_enabled(!self.busy, egui::Button::new("Connect"));
-                let send = ui.add_enabled(
-                    !self.busy && !self.text.is_empty(),
-                    egui::Button::new("Send text"),
-                );
-                let clipboard = ui.add_enabled(!self.busy, egui::Button::new("Send clipboard"));
-
-                if connect.clicked() {
-                    self.busy = true;
-                    self.status = "Connecting...".to_owned();
-                    self.send_request(WorkerRequest::Connect(self.layout));
-                }
-                if send.clicked() {
-                    self.start_send_text();
-                }
-                if clipboard.clicked() {
-                    self.busy = true;
-                    self.status = "Reading clipboard...".to_owned();
-                    self.send_request(WorkerRequest::SendClipboard(self.layout));
-                }
-            });
-
             ui.separator();
-            ui.label("Mouse:");
-            ui.label("Use a separate target PC to avoid mouse feedback.");
-            let enabled = ui.add_enabled(
-                self.connected,
-                egui::Checkbox::new(&mut self.mouse_enabled, "Enable mouse control"),
-            );
-            if enabled.changed() && !self.mouse_enabled {
-                self.stop_mouse();
-            }
+            ui.heading("Capture");
+            ui.label("Forwards keyboard and mouse input to the target while active.");
             ui.horizontal(|ui| {
                 if ui
                     .add_enabled(
                         self.connected && !self.busy,
-                        egui::Button::new("Capture mouse (release: AltGr)"),
+                        egui::Button::new("Capture keyboard and mouse (release: AltGr)"),
                     )
                     .clicked()
                 {
-                    self.mouse_enabled = false;
                     self.start_capture();
                 }
                 ui.add(
                     egui::Slider::new(&mut self.mouse_sensitivity, 0.25..=4.0)
-                        .text("Capture sensitivity"),
+                        .text("Mouse sensitivity"),
                 );
             });
-            let (rect, _) = ui.allocate_exact_size(
-                egui::vec2(ui.available_width(), 160.0),
-                egui::Sense::click(),
-            );
-            ui.painter()
-                .rect_filled(rect, 4.0, ui.visuals().widgets.inactive.bg_fill);
-            ui.painter().text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                if self.mouse_enabled {
-                    "Move, click or scroll inside this area"
-                } else {
-                    "Connect and enable mouse control"
-                },
-                egui::TextStyle::Body.resolve(ui.style()),
-                ui.visuals().text_color(),
-            );
-
-            if self.mouse_enabled {
-                let events = ui.input(|input| input.events.clone());
-                for event in events {
-                    match event {
-                        egui::Event::PointerMoved(pos) => {
-                            if rect.contains(pos) {
-                                if let Some(previous) = self.mouse_pos {
-                                    let delta = pos - previous;
-                                    let x = take_whole(&mut self.mouse_remainder.x, delta.x);
-                                    let y = take_whole(&mut self.mouse_remainder.y, delta.y);
-                                    let result = self.mouse_queue.push_move(x, y, 0);
-                                    self.queue_mouse(result);
-                                }
-                                if self.mouse_enabled {
-                                    self.mouse_pos = Some(pos);
-                                }
-                            } else {
-                                self.reset_pointer();
-                            }
-                        }
-                        egui::Event::PointerGone => self.reset_pointer(),
-                        egui::Event::PointerButton {
-                            pos,
-                            button,
-                            pressed,
-                            ..
-                        } => self.mouse_button(button, pressed, rect.contains(pos)),
-                        egui::Event::MouseWheel { unit, delta, .. } if self.mouse_pos.is_some() => {
-                            self.mouse_wheel(unit, delta.y)
-                        }
-                        _ => {}
-                    }
-                    if !self.mouse_enabled {
-                        break;
-                    }
-                }
-            }
-            self.pump_mouse(ui.ctx());
-
-            ui.separator();
-            ui.label(format!("Status: {}", self.status));
         });
         self.sync_capture(ui.ctx());
     }
