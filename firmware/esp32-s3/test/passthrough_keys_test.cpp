@@ -53,5 +53,19 @@ int main() {
   keys.press(0x04, 1000, capture);
   keys.releaseAll(capture);
   assert(last.modifiers == 0 && last.keys[0] == 0);
+
+  keys.press(0x04, 0, capture);
+  PassthroughReport snapshot = keys.snapshot();
+  assert(snapshot.keys[0] == 0x04);
+
+  PassthroughReport layered{0x02, {0x04, 0x05, 0, 0, 0, 0}};
+  assert(addTransientKey(layered, 0x01, 0x06));
+  assert(layered.modifiers == 0x03 && layered.keys[2] == 0x06);
+  assert(addTransientKey(layered, 0, 0x05) && layered.keys[3] == 0);
+
+  PassthroughReport full{0, {0x04, 0x05, 0x06, 0x07, 0x08, 0x09}};
+  assert(hasFreeKeySlot(snapshot) && !hasFreeKeySlot(full));
+  assert(!addTransientKey(full, 0, 0x0A));
+  assert(addTransientKey(full, 0, 0x08));
   return 0;
 }

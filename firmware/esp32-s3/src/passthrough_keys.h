@@ -22,6 +22,29 @@ struct PassthroughReport {
   uint8_t keys[PASSTHROUGH_MAX_KEYS];
 };
 
+// Adds a one-shot modifier and key to a copy of the held state. A key that is already held keeps its slot.
+inline bool addTransientKey(PassthroughReport &report, uint8_t modifier, uint8_t key) {
+  report.modifiers |= modifier;
+  if (key == 0) return true;
+  for (uint8_t slot : report.keys) {
+    if (slot == key) return true;
+  }
+  for (uint8_t &slot : report.keys) {
+    if (slot == 0) {
+      slot = key;
+      return true;
+    }
+  }
+  return false;
+}
+
+inline bool hasFreeKeySlot(const PassthroughReport &report) {
+  for (uint8_t slot : report.keys) {
+    if (slot == 0) return true;
+  }
+  return false;
+}
+
 // Parses "KDOWN:<hex>" or "KUP:<hex>", where <hex> is exactly two digits of a HID keyboard usage.
 inline bool parsePassthroughCommand(const std::string &payload, PassthroughCommand &command) {
   bool down = false;
@@ -107,6 +130,12 @@ class PassthroughKeys {
     for (uint8_t &slot : keys_) slot = 0;
     send(reportLocked());
     return true;
+  }
+
+  // Copy of the held state, used to layer one-shot keys on top without disturbing held keys.
+  PassthroughReport snapshot() {
+    std::lock_guard<std::mutex> lock(mutex_);
+    return reportLocked();
   }
 
  private:

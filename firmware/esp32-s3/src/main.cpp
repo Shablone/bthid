@@ -81,19 +81,34 @@ void notifyText(const char *message) {
   }
 }
 
+void sendPassthroughReport(const PassthroughReport &state) {
+  KeyReport report{};
+  report.modifiers = state.modifiers;
+  std::copy(state.keys, state.keys + PASSTHROUGH_MAX_KEYS, report.keys);
+  Keyboard.sendReport(&report);
+}
+
+// Taps a key on top of the held passthrough keys, which stay down afterwards. Returns false when no slot is free.
+bool tapKey(uint8_t modifier, uint8_t key, uint32_t holdMs) {
+  PassthroughReport report = passthroughKeys.snapshot();
+  if (!addTransientKey(report, modifier, key)) return false;
+  sendPassthroughReport(report);
+  delay(holdMs);
+  sendPassthroughReport(passthroughKeys.snapshot());
+  delay(holdMs);
+  return true;
+}
+
 void sendKeyCommand(const std::string &payload) {
   KeyCommand command;
   if (const char *error = parseKeyCommand(payload, targetLayout, command)) {
     notifyText(error);
     return;
   }
-  KeyReport report{};
-  report.modifiers = command.modifiers;
-  report.keys[0] = command.key;
-  Keyboard.sendReport(&report);
-  delay(10);
-  Keyboard.releaseAll();
-  delay(10);
+  if (!tapKey(command.modifiers, command.key, 10)) {
+    notifyText("ERR_FULL");
+    return;
+  }
   notifyText(startsWith(payload, "KEY:") ? "ACK_KEY" : "ACK_COMBO");
 }
 
@@ -114,19 +129,6 @@ void sendMouseCommand(const std::string &payload) {
   notifyText("ACK_MOUSE");
 }
 
-void pressAndRelease(const HidKeys &keys) {
-  if (keys.modifier != 0) {
-    Keyboard.pressRaw(keys.modifier);
-  }
-  Keyboard.pressRaw(keys.key);
-  delay(5);
-  Keyboard.releaseRaw(keys.key);
-  if (keys.modifier != 0) {
-    Keyboard.releaseRaw(keys.modifier);
-  }
-  delay(5);
-}
-
 bool sendText(const std::string &payload) {
   if (payload.rfind("TEXT:", 0) != 0) {
     notifyText("ERR_COMMAND");
@@ -140,23 +142,28 @@ bool sendText(const std::string &payload) {
     return false;
   }
 
+  // Checked up front so text is never typed partially when every slot is held.
+  if (!hasFreeKeySlot(passthroughKeys.snapshot())) {
+    notifyText("ERR_FULL");
+    return false;
+  }
+
   const TargetLayout layout = targetLayout;
-  Keyboard.releaseAll();
-  if (!emitTextKeys(text, layout, pressAndRelease)) {
-    Keyboard.releaseAll();
+  bool full = false;
+  const bool supported = emitTextKeys(text, layout, [&full](const HidKeys &keys) {
+    if (!full) full = !tapKey(keys.modifier, keys.key, 5);
+  });
+  if (!supported) {
     notifyText("ERR_CHAR");
+    return false;
+  }
+  if (full) {
+    notifyText("ERR_FULL");
     return false;
   }
 
   notifyText(layout == TargetLayout::DE ? "ACK_DE" : "ACK_US");
   return true;
-}
-
-void sendPassthroughReport(const PassthroughReport &state) {
-  KeyReport report{};
-  report.modifiers = state.modifiers;
-  std::copy(state.keys, state.keys + PASSTHROUGH_MAX_KEYS, report.keys);
-  Keyboard.sendReport(&report);
 }
 
 // Key events are not acknowledged; errors are still reported so the host can see them.
