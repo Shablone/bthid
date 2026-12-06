@@ -105,10 +105,12 @@ about 20 ms per step, matching the BLE link so packets do not queue up; clicks s
 sensitivity, scrolling and BIOS/UEFI compatibility have not yet been verified on
 hardware. The mouse feature needs the updated firmware.
 
-"Capture mouse" confines and hides the local pointer and forwards raw movement,
-clicks and scrolling anywhere in the window (sensitivity slider). Release with
-AltGr, by losing window focus, or on any connection error. Capture is
-untested on hardware (X11 grab behaviour, Wayland and Windows unverified).
+"Capture" confines and hides the local pointer and forwards raw mouse movement,
+clicks and scrolling, and keyboard keys (physical key down/up, passthrough)
+anywhere in the window. Mouse sensitivity is set with a slider. Release with
+AltGr, by losing window focus, or on any connection error. AltGr is not
+forwarded. Ctrl+C, Ctrl+V and Ctrl+X are not forwarded yet, and keypad keys are
+not mapped separately. Capture is untested on Windows and Wayland.
 
 Use a separate controller and target computer: if the Dongle is connected to
 the controller's own USB port, forwarded mouse movement can feed back into the

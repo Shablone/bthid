@@ -17,7 +17,14 @@ The smoke firmware accepts a volatile layout setting and bounded text commands:
 SETUS
 SETDE
 TEXT:<ASCII text or supported German characters>
+KEY:<key>, COMBO:<keys>
+M:<x>,<y>,<wheel>, CLICK:L|R
+KDOWN:<usage hex>, KUP:<usage hex>, RELEASE
 ```
+
+`KDOWN`/`KUP` (physical key passthrough) are unacked. `RELEASE` is acked with
+`ACK_RELEASE`. A watchdog in the firmware releases held keys after 5 s without
+an event. See [protocol](../../docs/protocol.md) for the full command list.
 
 Supported German characters are `ä`, `ö`, `ü`, `Ä`, `Ö`, `Ü`, `ß` and `€`.
 The firmware never sends Enter after the text. Unsupported characters return

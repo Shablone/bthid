@@ -1,8 +1,9 @@
 # Project state
 
-**Last updated:** 2026-12-05
-**Phase:** ESP32-S3 migration
-**Implementation:** ESP32-S3 native USB HID and BLE GATT smoke tests passed
+**Last updated:** 2026-12-06
+**Phase:** ESP32-S3 migration, live capture and passthrough
+**Implementation:** BLE text, mouse, KEY/COMBO and live capture (mouse and keyboard) are implemented on `main`. Passthrough is partly verified on hardware.
+**Branch:** `main` is unencrypted and documented. Pairing and encryption work is on `pairing-encryption`.
 
 ## Confirmed with the user
 
@@ -264,19 +265,44 @@ option: Enter sends the text, Shift+Enter inserts a line break. Passthrough
 Passthrough runs only in live capture, and capture is one mode for mouse and
 keyboard. AltGr releases capture and is not forwarded. The stuck-key watchdog
 runs in the firmware with 5 s. Firmware (`KDOWN`/`KUP`/`RELEASE`), host lib and
-GUI are implemented. Hardware test on the target PC is still open. Open point:
-a key held longer than 5 s without new events is released early; a host
-keepalive would fix this.
+GUI are implemented, commit `8dcb5e7` and earlier on `main`.
+
+Hardware test on the target PC (2026-12-06), reported by the user:
+
+- Passthrough works in general. Shift + Left works.
+- Ctrl+C and Ctrl+V do not work (see the known issue below).
+
+Known issues and open work (2026-12-06):
+
+- **Ctrl+C/Ctrl+V/Ctrl+X are not forwarded.** egui-winit converts these
+  shortcuts into `Event::Copy`/`Cut`/`Paste` and emits no `Event::Key`, so
+  `handle_capture_input` never sees them. Options: disable the clipboard
+  translation if eframe exposes it, or map the three events to Ctrl+C/X/V
+  key down/up.
+- **Keepalive for held keys is wanted.** A key held longer than 5 s without new
+  events is released early by the firmware watchdog. Plan: an unacked `KEEP`
+  command resets the firmware timestamp. The GUI sends it about once per second
+  while capturing.
+- **Keypad keys are wanted.** egui 0.37 has no separate keypad `Key` variants,
+  so keypad digits map to the same keys as the top row. Investigate with
+  physical keys or scan codes; do not add a wrong mapping.
+- **Capture label is outdated.** It still says only the mouse is captured. It
+  must mention the keyboard too.
+- Windows passthrough and the watchdog timing are untested.
 
 ## Next actions
 
-0. Hardware-test "Send on Enter" on Linux and Windows; then design passthrough.
-1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
-2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
-3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
+1. Fix Ctrl+C/V forwarding in the GUI and verify the emitted HID sequence.
+2. Update the capture label to say mouse and keyboard are captured.
+3. Add the `KEEP` keepalive: firmware, native test, host lib, and GUI.
+4. Investigate keypad keys (egui limitation) and document the result.
+5. Code quality assessment, then agreed refactors (report first, no changes
+   without approval).
+6. Hardware-test "Send on Enter" on Windows; record Windows capture behavior.
+7. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
+8. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
    German/US mapping behavior.
-4. Decide BLE pairing/bonding policy and GATT MTU/protocol framing.
-5. Record Windows capture behavior and remaining Windows BLE checks.
+9. Decide the BLE pairing/bonding policy and GATT MTU/protocol framing.
 
 ## Open risks and decisions
 
@@ -286,6 +312,10 @@ keepalive would fix this.
 - Unacknowledged `M:` moves can let a late move ACK be read as the ACK of a
   following click. This has not been observed, but the click path does not
   guard against it.
+- Unacknowledged `KDOWN`/`KUP` writes can be lost under load. A lost `KUP`
+  is released only by the watchdog.
+- `Keyboard.releaseAll()` in the text/key paths can desync with the passthrough
+  state if used during capture. The GUI avoids this during capture.
 - The checked workspace does not contain `Keyboard_DE.h`.
 
 ## Context maintenance rules

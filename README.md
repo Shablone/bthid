@@ -47,6 +47,7 @@ steps rather than all at once.
 - [Rust host tools](host-probe/README.md) include the BLE controller and the
   legacy SPP probe.
 
-Text input and an initial desktop controller are implemented. Special keys and
-combinations are implemented but still await hardware testing; mouse input and
-reliable long-text transfer remain to be implemented.
+Text input, special keys, combinations, mouse input and live capture (mouse and
+keyboard) are implemented. Passthrough keys are partly hardware-verified (Ctrl+C
+and Ctrl+V are not forwarded yet). Keepalive for held keys, keypad keys and
+reliable long-text transfer remain open.
