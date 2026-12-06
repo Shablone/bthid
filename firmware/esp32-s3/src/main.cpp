@@ -245,6 +245,7 @@ void setup() {
   security.setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);
   security.setCapability(ESP_IO_CAP_OUT);
   security.setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
+  security.setRespEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
   security.setKeySize();
   setStaticPasskey(newPin());
   BLEDevice::setSecurityCallbacks(new SecurityCallbacks());

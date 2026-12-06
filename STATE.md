@@ -246,8 +246,8 @@ Windows and Wayland remain untested.
 
 ## Next actions
 
-0. Hardware-test the GUI's GATT disconnect/reconnect around pairing and
-   rejection of `PAIR` when bonded.
+0. Flash the responder-key-distribution change and test BLE reconnect on the
+   bonded Linux Mint/BlueZ 5.72 host; then verify the GUI pairing workflow.
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
@@ -261,8 +261,12 @@ Windows and Wayland remain untested.
   `BLESecurity::setStaticPIN()` reset authentication to
   `ESP_LE_AUTH_REQ_SC_ONLY`; the direct-passkey fix now preserves
   `SC_MITM_BOND`. The user confirmed the bond survives USB unplug/replug.
-- The GUI now releases its temporary GATT connection after requesting a PIN;
-  this reconnect workflow still needs a hardware test.
+- Linux Mint/BlueZ 5.72 currently fails reconnect with
+  `le-connection-abort-by-local`, including through `bluetoothctl`. Firmware
+  now configures both initiator and responder key distribution; this change
+  awaits a flash and hardware test.
+- The GUI releases its temporary GATT connection after requesting a PIN; the
+  full GUI pairing/reconnect workflow still needs a hardware test.
 - BLE MTU, GATT framing, and application packaging remain open.
 - Unacknowledged `M:` moves can let a late move ACK be read as the ACK of a
   following click. This has not been observed, but the click path does not

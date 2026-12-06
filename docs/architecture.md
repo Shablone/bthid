@@ -150,6 +150,8 @@ Never expose secrets or fixed pairing credentials in source code.
 
 - Bonding uses LE Secure Connections with MITM protection and a passkey
   (`ESP_IO_CAP_OUT`).
+- Both initiator and responder key distribution are configured for encryption
+  and identity keys so the bond can be reused on later connections.
 - The host may write `PAIR` only while the dongle has no bond. The dongle
   generates a random 6-digit passkey, types it over USB HID, and keeps it valid
   for 120 seconds. A bond blocks later `PAIR` requests.
@@ -179,7 +181,10 @@ These are implementation stages, not cuts to the required feature set.
 ## Open decisions and validation gates
 
 - Exact AYWHP board GPIO/pin and reset/boot behavior.
-- Pairing PIN output and bond persistence still need hardware validation.
+- Pairing PIN output and bond persistence were confirmed on hardware. Reconnect
+  after bonding currently fails on Linux Mint/BlueZ 5.72 with
+  `le-connection-abort-by-local`; the responder-key configuration still needs
+  hardware validation.
 - Source and behavior of the legacy `Keyboard_DE.h` dependency.
 - Supported character set, layout tables, text chunk size, and serial throughput.
 - Protocol framing, encoding, version negotiation, and response format.
