@@ -107,6 +107,7 @@ impl MouseQueue {
 struct BthidApp {
     layout: TargetLayout,
     text: String,
+    send_on_enter: bool,
     status: String,
     busy: bool,
     connected: bool,
@@ -192,6 +193,7 @@ impl BthidApp {
         Self {
             layout: TargetLayout::De,
             text: String::new(),
+            send_on_enter: false,
             status: "Disconnected".to_owned(),
             busy: false,
             connected: false,
@@ -219,6 +221,12 @@ impl BthidApp {
             self.stop_mouse();
             self.status = "Error: worker stopped".to_owned();
         }
+    }
+
+    fn start_send_text(&mut self) {
+        self.busy = true;
+        self.status = "Sending text...".to_owned();
+        self.send_request(WorkerRequest::SendText(self.layout, self.text.clone()));
     }
 
     fn stop_mouse(&mut self) {
@@ -488,8 +496,21 @@ impl eframe::App for BthidApp {
                 ui.radio_value(&mut self.layout, TargetLayout::De, "DE");
             });
 
-            ui.text_edit_multiline(&mut self.text);
-            ui.label("Line breaks send Enter, including a trailing line break.");
+            let text_id = egui::Id::unique("text_input");
+            let enter_pressed = self.send_on_enter
+                && ui.memory(|memory| memory.has_focus(text_id))
+                && !ui.input(|input| input.modifiers.shift)
+                && ui.input_mut(|input| input.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+            ui.add(egui::TextEdit::multiline(&mut self.text).id(text_id));
+            if enter_pressed && !self.busy && !self.text.is_empty() {
+                self.start_send_text();
+            }
+            ui.checkbox(&mut self.send_on_enter, "Send on Enter");
+            if self.send_on_enter {
+                ui.label("Enter sends. Shift+Enter inserts a line break.");
+            } else {
+                ui.label("Line breaks send Enter, including a trailing line break.");
+            }
 
             ui.label("Special keys:");
             ui.horizontal_wrapped(|ui| {
@@ -568,9 +589,7 @@ impl eframe::App for BthidApp {
                     self.send_request(WorkerRequest::Connect(self.layout));
                 }
                 if send.clicked() {
-                    self.busy = true;
-                    self.status = "Sending text...".to_owned();
-                    self.send_request(WorkerRequest::SendText(self.layout, self.text.clone()));
+                    self.start_send_text();
                 }
                 if clipboard.clicked() {
                     self.busy = true;
