@@ -290,6 +290,37 @@ impl BthidConnection {
         validate_response(&response.value, &["ACK_MOUSE"])
     }
 
+    // Key events are not acknowledged; the firmware watchdog releases held keys if events stop.
+    pub async fn send_passthrough_key_unacked(
+        &self,
+        down: bool,
+        usage: u8,
+    ) -> Result<(), Box<dyn Error>> {
+        if !(0x04..=0xE7).contains(&usage) {
+            return Err(format!("HID usage {usage:#04X} is outside 0x04..=0xE7").into());
+        }
+        let kind = if down { "KDOWN" } else { "KUP" };
+        self.peripheral
+            .write(
+                &self.rx,
+                format!("{kind}:{usage:02X}").as_bytes(),
+                WriteType::WithoutResponse,
+            )
+            .await?;
+        Ok(())
+    }
+
+    pub async fn release_passthrough_keys(&self) -> Result<String, Box<dyn Error>> {
+        let mut notifications = self.peripheral.notifications().await?;
+        self.peripheral
+            .write(&self.rx, b"RELEASE", WriteType::WithResponse)
+            .await?;
+        let response = timeout(Duration::from_secs(3), notifications.next())
+            .await?
+            .ok_or("No release response")?;
+        validate_response(&response.value, &["ACK_RELEASE"])
+    }
+
     pub async fn read_log(&self) -> Result<String, Box<dyn Error>> {
         let log = self
             .peripheral
