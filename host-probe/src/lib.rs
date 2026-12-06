@@ -219,13 +219,13 @@ impl BthidConnection {
     }
 
     pub async fn send_text(&self, text: &str) -> Result<String, Box<dyn Error>> {
-        let mut command = format!("TEXT:{text}").into_bytes();
+        let command = format!("TEXT:{text}").into_bytes();
         if command.len() > 512 {
             return Err("Text is longer than 512 bytes".into());
         }
         let mut notifications = self.peripheral.notifications().await?;
         self.peripheral
-            .write(&self.rx, &mut command, WriteType::WithResponse)
+            .write(&self.rx, &command, WriteType::WithResponse)
             .await?;
         let response = timeout(Duration::from_secs(5), notifications.next())
             .await?
