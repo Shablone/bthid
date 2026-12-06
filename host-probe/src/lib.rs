@@ -32,6 +32,7 @@ fn validate_pairing_response(value: &[u8]) -> Result<String, Box<dyn Error>> {
         "ERR_PAIRING_CLOSED" => {
             Err("Pairing is unavailable because the dongle already has a bond".into())
         }
+        "ERR_PIN_CONFIG" => Err("The dongle could not configure the pairing PIN".into()),
         "ERR_PIN_OUTPUT" => Err("The dongle could not type the PIN over USB HID".into()),
         _ => Err(format!("Unexpected pairing response: {response}").into()),
     }
@@ -384,6 +385,12 @@ mod tests {
                 .unwrap_err()
                 .to_string(),
             "The dongle could not type the PIN over USB HID"
+        );
+        assert_eq!(
+            validate_pairing_response(b"ERR_PIN_CONFIG")
+                .unwrap_err()
+                .to_string(),
+            "The dongle could not configure the pairing PIN"
         );
     }
 

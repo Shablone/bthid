@@ -41,17 +41,31 @@ bool hasBonds() {
   return esp_ble_get_bond_device_num() > 0;
 }
 
+bool setStaticPasskey(uint32_t pin) {
+  const esp_err_t error = esp_ble_gap_set_security_param(
+      ESP_BLE_SM_SET_STATIC_PASSKEY, &pin, sizeof(pin));
+  if (error != ESP_OK) {
+    Serial.printf("set static passkey failed: 0x%x\n", error);
+    return false;
+  }
+  return true;
+}
+
 void stopPairing() {
   pairingActive = false;
   pairingPin = 0;
-  BLESecurity().setStaticPIN(newPin());
+  setStaticPasskey(newPin());
 }
 
-void startPairing() {
+bool startPairing() {
   pairingPin = newPin();
-  BLESecurity().setStaticPIN(pairingPin);
+  if (!setStaticPasskey(pairingPin)) {
+    pairingPin = 0;
+    return false;
+  }
   pairingUntilMs = millis() + PAIRING_WINDOW_MS;
   pairingActive = true;
+  return true;
 }
 
 void notifyText(const char *message) {
@@ -169,7 +183,10 @@ class PairCallbacks : public BLECharacteristicCallbacks {
       notifyText("ERR_PAIRING_CLOSED");
       return;
     }
-    startPairing();
+    if (!startPairing()) {
+      notifyText("ERR_PIN_CONFIG");
+      return;
+    }
     if (!sendPairingPin(pairingPin)) {
       stopPairing();
       notifyText("ERR_PIN_OUTPUT");
@@ -232,7 +249,8 @@ void setup() {
   security.setAuthenticationMode(ESP_LE_AUTH_REQ_SC_MITM_BOND);
   security.setCapability(ESP_IO_CAP_OUT);
   security.setInitEncryptionKey(ESP_BLE_ENC_KEY_MASK | ESP_BLE_ID_KEY_MASK);
-  security.setStaticPIN(newPin());
+  security.setKeySize();
+  setStaticPasskey(newPin());
   BLEDevice::setSecurityCallbacks(new SecurityCallbacks());
 
   BLEServer *server = BLEDevice::createServer();

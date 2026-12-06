@@ -76,7 +76,8 @@ GUI focuses its pairing PIN field before requesting the PIN; the CLI user must
 focus a field first. If the USB-connected PC differs from the BLE host, read the
 typed PIN there and enter it manually in the host's pairing dialog. The RX
 characteristic requires an encrypted, MITM-authenticated link, so every
-command write needs a completed pairing.
+command write needs a completed pairing. A passkey configuration or USB-HID
+output failure returns `ERR_PIN_CONFIG` or `ERR_PIN_OUTPUT`, respectively.
 
 One BLE write is one complete command. There is no automatic Enter after text.
 Text line breaks (`LF`, `CRLF`, or standalone `CR`) each send one Enter key,

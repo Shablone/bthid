@@ -244,8 +244,8 @@ Windows and Wayland remain untested.
 
 ## Next actions
 
-0. Build and hardware-test pairing PIN HID output, bond persistence, and
-   rejection of `PAIR` when already bonded.
+0. Flash and hardware-test the direct static-passkey configuration, bond
+   persistence across USB unplug/reboot, and rejection of `PAIR` when bonded.
 1. Extend safe hardware tests for KEY/COMBO, including other F-keys.
 2. Investigate the BlueZ D-Bus match-removal panic during repeated reconnects.
 3. Locate/identify the legacy `Keyboard_DE.h` dependency and establish its
@@ -256,8 +256,11 @@ Windows and Wayland remain untested.
 ## Open risks and decisions
 
 - Pairing firmware is implemented on `main`, but PIN HID output, bonding,
-  reboot persistence, and rejection when bonded have not been hardware-tested
-  or flashed.
+  reboot persistence, and rejection when bonded need confirmation with the
+  latest firmware. The previous build paired but did not retain the bond.
+- The Arduino `BLESecurity::setStaticPIN()` helper resets authentication mode
+  to `ESP_LE_AUTH_REQ_SC_ONLY`, overriding the requested bonding mode. The
+  current fix sets the static passkey directly so `SC_MITM_BOND` remains active.
 - BLE MTU, GATT framing, and application packaging remain open.
 - Unacknowledged `M:` moves can let a late move ACK be read as the ACK of a
   following click. This has not been observed, but the click path does not
